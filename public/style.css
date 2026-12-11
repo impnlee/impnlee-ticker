@@ -1,0 +1,173 @@
+:root {
+  --bar-height: 100%;
+  --bar-bg: #0b0d12;
+  --text: #f4f6fb;
+  --source: #f5c451;
+  --sep: #ff4d4d;
+  --edge: #1c2029;
+  --duration: 30s;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color: var(--text);
+}
+
+.ticker {
+  position: relative;
+  height: var(--bar-height);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: var(--bar-bg);
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid var(--edge);
+}
+
+.ticker::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--sep);
+  z-index: 2;
+}
+
+.track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+}
+
+body.scroll .track {
+  animation: ticker-scroll var(--duration) linear infinite;
+}
+
+body.scroll .ticker {
+  mask-image: linear-gradient(90deg, transparent 0, #000 4%, #000 96%, transparent 100%);
+}
+
+@keyframes ticker-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.items {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 22px;
+  gap: 0.6em;
+  white-space: nowrap;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+.item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45em;
+}
+
+.source {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--source);
+  padding: 0.25em 0.45em;
+  border: 1px solid rgba(245, 196, 81, 0.4);
+  border-radius: 3px;
+  transform: translateY(-0.25em);
+}
+
+.title {
+  font-weight: 500;
+}
+
+.sep {
+  color: var(--sep);
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+body:not(.scroll) .track {
+  width: 100%;
+  justify-content: center;
+}
+
+body:not(.scroll) .items.clone {
+  display: none;
+}
+
+body[data-style="list"] .track {
+  display: block;
+  width: 100%;
+  animation: none;
+  will-change: auto;
+}
+
+body[data-style="list"] .items {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45em;
+  padding: 14px 24px;
+  white-space: normal;
+  font-size: 22px;
+}
+
+body[data-style="list"] .items.clone {
+  display: none;
+}
+
+body[data-style="list"] .sep {
+  display: none;
+}
+
+body[data-style="list"] .ticker {
+  align-items: flex-start;
+  mask-image: none;
+}
+
+body[data-style="list"] .item {
+  gap: 0.5em;
+}
+
+body[data-style="list"] .source {
+  transform: none;
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 246, 251, 0.5);
+}
+
+body.ready .empty {
+  display: none;
+}

@@ -1,0 +1,13 @@
+{
+  "name": "ticker-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RSS and manual headlines to a scrolling ticker for OBS, CasparCG and vMix.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

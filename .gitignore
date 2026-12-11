@@ -1,0 +1,11 @@
+# Kept out of the repository
+out/
+node_modules/
+.freebuff/
+
+# Windows and editor noise
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.log

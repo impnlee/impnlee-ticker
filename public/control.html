@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ticker control</title>
+    <link rel="stylesheet" href="control.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-text">
+        <h1>Ticker control</h1>
+        <p class="status" id="status">Loading…</p>
+      </div>
+      <div class="actions">
+        <a class="ghost" href="/" target="_blank" rel="noreferrer">Open ticker</a>
+        <button class="ghost" id="refresh" type="button">Refresh now</button>
+        <button class="primary" id="save" type="button">Save</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="card" id="locked" hidden>
+        <h2>Access key</h2>
+        <p class="hint">This server asks for a key before you can read or change the settings.</p>
+        <div class="unlock">
+          <input id="key-input" type="password" placeholder="Access key" autocomplete="current-password" />
+          <button class="primary" id="unlock" type="button">Unlock</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Feeds</h2>
+          <button class="ghost" id="add-feed" type="button">Add feed</button>
+        </div>
+        <p class="hint">Each feed gives its newest items, up to the number you set.</p>
+        <div class="rows" id="feeds"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Manual headlines</h2>
+          <button class="ghost" id="add-headline" type="button">Add headline</button>
+        </div>
+        <p class="hint">These come first, before the feed items. They use the label “Studio”.</p>
+        <div class="rows" id="headlines"></div>
+      </section>
+
+      <section class="card">
+        <h2>Separator</h2>
+        <p class="hint">The text between two headlines. Pick a preset or type your own.</p>
+        <div class="presets" id="presets"></div>
+        <label class="field">
+          <span>Separator text</span>
+          <input id="separator" type="text" maxlength="12" spellcheck="false" />
+        </label>
+        <p class="preview" id="preview"></p>
+      </section>
+
+      <section class="card">
+        <h2>Style</h2>
+        <p class="hint">How the ticker page shows the headlines. This does not change the vMix files.</p>
+        <div class="presets" id="styles">
+          <button type="button" data-style="ticker">Scrolling ticker</button>
+          <button type="button" data-style="list">Stacked list</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Output files</h2>
+          <button class="ghost" id="open-folder" type="button">Open folder</button>
+        </div>
+        <p class="hint">Paths on the computer that runs the server. Use these files in vMix, OBS or CasparCG.</p>
+        <div class="rows" id="files"></div>
+      </section>
+
+      <section class="card">
+        <h2>Settings</h2>
+        <div class="grid">
+          <label class="field">
+            <span>Most headlines to show</span>
+            <input id="max-items" type="number" min="1" max="50" />
+          </label>
+          <label class="field">
+            <span>Refresh every (seconds)</span>
+            <input id="refresh-seconds" type="number" min="15" max="3600" />
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <p class="message" id="message" role="status"></p>
+    <script src="control.js"></script>
+  </body>
+</html>

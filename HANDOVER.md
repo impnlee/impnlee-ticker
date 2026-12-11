@@ -1,0 +1,84 @@
+# Ticker project notes
+
+Read this first when you open the project on another computer or in a new chat.
+
+## What it is
+
+A small Node.js server that turns RSS feeds and manual headlines into a text
+ticker for OBS, CasparCG and vMix. No dependencies. Node 18 or newer.
+
+## Start it
+
+- Windows: double-click `start-ticker.cmd`.
+- Any system: `node server.js`.
+
+Then open `http://127.0.0.1:8080/control`.
+
+On Windows, use `start-ticker.cmd` and not a plain `node server.js` when the
+phone must reach the page. Some tools set `NODE_OPTIONS` with a file
+(`node-loopback.cjs`) that forces the server back to `127.0.0.1`. The script
+clears that variable. The server prints `bound to <address>:<port>` so you can
+see the real address.
+
+## Pages and links
+
+| Link | What it does |
+| --- | --- |
+| `/` | The ticker page. Use it in OBS and CasparCG. |
+| `/control` | Settings, feeds, manual headlines, output files. |
+| `/api/headlines` | JSON for the page and for other tools. |
+| `/out/ticker.txt` | Plain text, one line, joined by the separator. |
+| `/out/ticker.json` | One object per headline. |
+| `/out/ticker.csv` | Table: title, source, link, published. |
+| `/out/cache.json` | The saved list that survives a restart. |
+
+URL options for the ticker page: `?style=ticker|list`, `?sep=...`,
+`?speed=...`, `?refresh=...`.
+
+## Settings
+
+`config.json` holds the settings. The control page writes this file.
+
+- `port`, `host` – where the server listens.
+- `accessKey` – needed to change settings. Sent as the `x-access-key` header.
+  An empty value means the settings are open.
+- `style` – `ticker` or `list`.
+- `separator` – text between headlines, up to 12 characters.
+- `maxItems`, `refreshSeconds`, `manualSource`, `manualHeadlines`, `feeds`.
+- `outputDir` – folder for the four output files. Default `out`.
+
+`host` and `accessKey` are kept by the settings check and cannot be changed from
+the page.
+
+## Code map
+
+- `server.js` – all routes, refresh and merge logic, cache, auth, CSV writer.
+  `OUTPUT_FILES` is the one list of output files. The writer, the `/out` links
+  and the control page all use it. To add a file, add one line there and write
+  it in `writeOutputs()`.
+- `lib/feed.js` – fetch and parse RSS and Atom. No dependencies.
+- `lib/headlines.js` – `collectHeadlines(config)`, returns manual lines and one
+  report per feed.
+- `public/` – the ticker page and the control page. No build step.
+
+## Behaviour to keep
+
+- Manual headlines come first and carry the `manualSource` label.
+- A feed that fails shows its saved items from `out/cache.json`.
+- The cache is written only when a feed answers, or when no feeds are set.
+- Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
+- OBS and CasparCG need no key. Only changing settings needs the key.
+
+## Known limits
+
+- The ticker is a web page. vMix reads the output files.
+- On a network without an access key, anyone can change the settings. The
+  server prints a warning at start.
+- Windows Firewall needs an inbound rule for the port. One named
+  `Ticker server 8080` was added for TCP 8080, all profiles.
+
+## Ideas not built
+
+- Paging for the list style.
+- Change the access key from the page.
+- A byte-order mark option for the CSV file.
