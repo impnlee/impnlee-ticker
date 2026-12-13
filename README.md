@@ -11,11 +11,7 @@ The server first tries port 8080. If that port is busy, it tries a port in 8080-
 - Ticker page: `http://127.0.0.1:8080/`
 - Control page: `http://127.0.0.1:8080/control`
 
-## Access key
-
-The control page asks for a key before you can change the settings. The key is `accessKey` in `config.json`. The current key is `37b4f18817`.
-
-The key is in this file, so keep the repository private.
+The control page has no password. Anyone who can open it can change the settings. Keep the port closed on networks you do not trust.
 
 ## Phone and other computers
 
@@ -50,7 +46,6 @@ The control page shows the full path of each file and has an Open button.
 Change `config.json` by hand before the first start, or use the control page:
 
 - `port` and `host`
-- `accessKey`
 - `feeds` (name, URL, number of items)
 - `manualHeadlines` and `manualSource`
 - `style` (`ticker` or `list`)

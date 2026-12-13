@@ -155,7 +155,6 @@ function normaliseConfig(input, current) {
   return {
     port: current.port,
     host: current.host || '127.0.0.1',
-    accessKey: typeof current.accessKey === 'string' ? current.accessKey.trim() : '',
     style: input.style === 'list' ? 'list' : 'ticker',
     separator: typeof input.separator === 'string' ? input.separator.slice(0, 12) : ' • ',
     maxItems: clampInt(input.maxItems, 1, 50, 12),
@@ -350,19 +349,11 @@ function networkInfo(config) {
   return { port, configuredPort, links: links.concat(local) };
 }
 
-// The settings without the key, plus a flag the page can show.
+// The settings for the page. An older config.json may still hold an access key.
 function publicConfig(config) {
   const copy = { ...config };
   delete copy.accessKey;
-  return { ...copy, keyRequired: Boolean(String(config.accessKey || '').trim()) };
-}
-
-// An empty key means the settings are open, as they were before.
-function hasAccess(request, url, config) {
-  const key = String(config.accessKey || '').trim();
-  if (!key) return true;
-  const given = String(request.headers['x-access-key'] || url.searchParams.get('key') || '').trim();
-  return given === key;
+  return copy;
 }
 
 function lanAddresses() {
@@ -448,16 +439,13 @@ const server = http.createServer(async (request, response) => {
       return sendJson(response, 200, payload());
     }
 
-    // The port and links stay open. The phone needs them before it has the key.
+    // The port and links stay open, so a fresh page can show them.
     if (url.pathname === '/api/address') {
       return sendJson(response, 200, networkInfo(loadConfig()));
     }
 
     if (url.pathname === '/api/config') {
       const current = loadConfig();
-      if (!hasAccess(request, url, current)) {
-        return sendJson(response, 401, { error: 'Access key required.' });
-      }
       if (request.method === 'GET') return sendJson(response, 200, publicConfig(current));
       if (request.method !== 'POST') return sendText(response, 405, 'Use GET or POST.');
 
@@ -487,9 +475,6 @@ const server = http.createServer(async (request, response) => {
 
     if (url.pathname === '/api/open-folder') {
       if (request.method !== 'POST') return sendText(response, 405, 'Use POST.');
-      if (!hasAccess(request, url, loadConfig())) {
-        return sendJson(response, 401, { error: 'Access key required.' });
-      }
 
       const dir = currentFiles().dir;
       fs.mkdirSync(dir, { recursive: true });
@@ -587,10 +572,6 @@ function onListening() {
     for (const address of lanAddresses()) {
       console.log(`[ticker] on the network: http://${address}:${boundPort}/control`);
     }
-  }
-
-  if (host !== '127.0.0.1' && host !== 'localhost' && !String(startupConfig.accessKey || '').trim()) {
-    console.log('[ticker] warning: no access key. Anyone on the network can change the settings.');
   }
 
   hydrate();

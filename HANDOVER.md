@@ -40,15 +40,14 @@ URL options for the ticker page: `?style=ticker|list`, `?sep=...`,
 `config.json` holds the settings. The control page writes this file.
 
 - `port`, `host` – where the server listens.
-- `accessKey` – needed to change settings. Sent as the `x-access-key` header.
-  An empty value means the settings are open.
 - `style` – `ticker` or `list`.
 - `separator` – text between headlines, up to 12 characters.
 - `maxItems`, `refreshSeconds`, `manualSource`, `manualHeadlines`, `feeds`.
 - `outputDir` – folder for the four output files. Default `out`.
 
-`host` and `accessKey` are kept by the settings check and cannot be changed from
-the page.
+`host` is kept by the settings check and cannot be changed from the page. An
+older `config.json` may still hold `accessKey`. The server ignores it and drops
+it on the next save.
 
 ## Code map
 
@@ -67,18 +66,16 @@ the page.
 - A feed that fails shows its saved items from `out/cache.json`.
 - The cache is written only when a feed answers, or when no feeds are set.
 - Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
-- OBS and CasparCG need no key. Only changing settings needs the key.
+- The settings are open. The server has no password.
 
 ## Known limits
 
 - The ticker is a web page. vMix reads the output files.
-- On a network without an access key, anyone can change the settings. The
-  server prints a warning at start.
+- On the network, anyone who opens the control page can change the settings.
 - Windows Firewall needs an inbound rule for the port. One named
   `Ticker server 8080` was added for TCP 8080, all profiles.
 
 ## Ideas not built
 
 - Paging for the list style.
-- Change the access key from the page.
 - A byte-order mark option for the CSV file.

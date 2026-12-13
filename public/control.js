@@ -8,11 +8,6 @@ const filesEl = document.getElementById('files');
 const networkNote = document.getElementById('network-note');
 const networkLinks = document.getElementById('network-links');
 const stylesEl = document.getElementById('styles');
-const keyInput = document.getElementById('key-input');
-const lockedCard = document.getElementById('locked');
-const KEY_STORAGE = 'ticker-access-key';
-const accessHeader = 'x-access-key';
-let accessKey = sessionStorage.getItem(KEY_STORAGE) || '';
 const maxItemsInput = document.getElementById('max-items');
 const refreshInput = document.getElementById('refresh-seconds');
 const previewEl = document.getElementById('preview');
@@ -34,47 +29,6 @@ let liveItems = [];
 let lastReports = [];
 let selectedStyle = 'ticker';
 let messageTimer = 0;
-
-function api(url, options = {}) {
-  const headers = new Headers(options.headers || {});
-  if (accessKey) headers.set(accessHeader, accessKey);
-  return fetch(url, { ...options, headers, cache: 'no-store' });
-}
-
-function lock(message) {
-  accessKey = '';
-  sessionStorage.removeItem(KEY_STORAGE);
-  document.body.classList.add('locked');
-  lockedCard.hidden = false;
-  statusEl.textContent = 'Locked. Enter the access key.';
-  keyInput.value = '';
-  keyInput.focus();
-  if (message) setMessage(message, true);
-}
-
-function unlockView() {
-  document.body.classList.remove('locked');
-  lockedCard.hidden = true;
-}
-
-async function unlock() {
-  const value = keyInput.value.trim();
-  if (!value) return;
-
-  accessKey = value;
-  try {
-    const response = await api('/api/config');
-    if (response.status === 401) {
-      setMessage('Wrong key. Try again.', true);
-      return;
-    }
-    sessionStorage.setItem(KEY_STORAGE, value);
-    await start();
-    setMessage('Unlocked.');
-  } catch (error) {
-    setMessage(`Cannot check the key: ${error.message}`, true);
-  }
-}
 
 function makeRow(html) {
   const template = document.createElement('template');
@@ -316,16 +270,12 @@ async function save() {
 
   setMessage('Saving…');
   try {
-    const response = await api('/api/config', {
+    const response = await fetch('/api/config', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      cache: 'no-store',
     });
-
-    if (response.status === 401) {
-      lock('Access key is wrong or missing.');
-      return;
-    }
 
     const data = await response.json();
 
@@ -377,7 +327,6 @@ function fill(config) {
   updatePreview();
 }
 
-// The address needs no key, so the locked page can show it too.
 async function loadAddress() {
   try {
     const response = await fetch('/api/address', { cache: 'no-store' });
@@ -393,19 +342,13 @@ async function start() {
   loadAddress();
   try {
     const [configResponse, stateResponse] = await Promise.all([
-      api('/api/config'),
+      fetch('/api/config', { cache: 'no-store' }),
       fetch('/api/headlines', { cache: 'no-store' }),
     ]);
-
-    if (configResponse.status === 401) {
-      lock();
-      return;
-    }
 
     const config = await configResponse.json();
     const state = await stateResponse.json();
     liveItems = state.items || [];
-    unlockView();
     fill(config);
     setStatus(state);
     renderFeedStates(state.feeds);
@@ -425,17 +368,9 @@ document.getElementById('add-headline').addEventListener('click', () => {
 });
 document.getElementById('save').addEventListener('click', save);
 document.getElementById('refresh').addEventListener('click', refreshNow);
-document.getElementById('unlock').addEventListener('click', unlock);
-keyInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') unlock();
-});
 document.getElementById('open-folder').addEventListener('click', async () => {
   try {
-    const response = await api('/api/open-folder', { method: 'POST' });
-    if (response.status === 401) {
-      lock('Access key is wrong or missing.');
-      return;
-    }
+    const response = await fetch('/api/open-folder', { method: 'POST' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'The server said no.');
     setMessage('Opened the folder.');

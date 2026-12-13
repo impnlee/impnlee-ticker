@@ -307,29 +307,6 @@ button.remove:hover {
   gap: 14px;
 }
 
-.unlock {
-  display: flex;
-  gap: 8px;
-}
-
-.unlock input {
-  flex: 1 1 auto;
-}
-
-.unlock button {
-  flex: 0 0 auto;
-}
-
-body.locked main > section:not(#locked):not(#address) {
-  display: none;
-}
-
-body.locked .actions #save,
-body.locked .actions #refresh,
-body.locked #open-folder {
-  display: none;
-}
-
 .file-row {
   display: grid;
   gap: 6px;
