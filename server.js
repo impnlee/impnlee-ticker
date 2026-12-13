@@ -10,6 +10,34 @@ const { collectHeadlines } = require('./lib/headlines');
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const CONFIG_PATH = path.join(ROOT, 'config.json');
+const LOG_PATH = path.join(ROOT, 'out', 'server.log');
+const LOG_MAX_BYTES = 5 * 1024 * 1024;
+
+// Add one line to out/server.log. Above 5 MB, keep the old file as server.log.old.
+function appendLog(line) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+    const size = fs.statSync(LOG_PATH, { throwIfNoEntry: false })?.size || 0;
+    if (size > LOG_MAX_BYTES) {
+      fs.rmSync(LOG_PATH + '.old', { force: true });
+      fs.renameSync(LOG_PATH, LOG_PATH + '.old');
+    }
+    fs.appendFileSync(LOG_PATH, line + '\n');
+  } catch {
+    // A log problem must not stop the ticker.
+  }
+}
+
+// The autostart launcher sets TICKER_LOG, so the same lines also go to the file.
+if (process.env.TICKER_LOG) {
+  for (const method of ['log', 'error']) {
+    const print = console[method].bind(console);
+    console[method] = (...args) => {
+      print(...args);
+      appendLog(args.join(' '));
+    };
+  }
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -22,6 +50,9 @@ const MIME_TYPES = {
 };
 
 let state = { items: [], generatedAt: null, error: null, separator: ' • ', feedReports: [] };
+// The port and address the server really got. They differ from config.json after a fallback.
+let activePort = 0;
+let boundAddress = '';
 let refreshing = null;
 let lastRefresh = 0;
 
@@ -308,6 +339,17 @@ function currentFiles() {
   };
 }
 
+// The port the server really uses, and the control links that reach it.
+function networkInfo(config) {
+  const configuredPort = Number(config.port) || 8080;
+  const port = activePort || configuredPort;
+  const local = `http://127.0.0.1:${port}/control`;
+  const links = boundAddress && boundAddress !== '127.0.0.1'
+    ? lanAddresses().map((address) => `http://${address}:${port}/control`)
+    : [];
+  return { port, configuredPort, links: links.concat(local) };
+}
+
 // The settings without the key, plus a flag the page can show.
 function publicConfig(config) {
   const copy = { ...config };
@@ -406,6 +448,11 @@ const server = http.createServer(async (request, response) => {
       return sendJson(response, 200, payload());
     }
 
+    // The port and links stay open. The phone needs them before it has the key.
+    if (url.pathname === '/api/address') {
+      return sendJson(response, 200, networkInfo(loadConfig()));
+    }
+
     if (url.pathname === '/api/config') {
       const current = loadConfig();
       if (!hasAccess(request, url, current)) {
@@ -430,7 +477,6 @@ const server = http.createServer(async (request, response) => {
 
       saveConfig(config);
       lastRefresh = Date.now();
-      await refresh();
       await refresh();
       return sendJson(response, 200, { config: publicConfig(config), state: payload() });
     }
@@ -495,21 +541,43 @@ function schedule() {
 }
 
 const startupConfig = loadConfig();
-const port = Number(process.env.PORT) || Number(startupConfig.port) || 8080;
+const preferredPort = Number(process.env.PORT) || Number(startupConfig.port) || 8080;
 const host = process.env.HOST || startupConfig.host || '127.0.0.1';
 
-server.listen(port, host, () => {
+// Try the chosen port, then the backup range in random order, then any free port (0).
+// The firewall rule opens the backup range, so one rule covers every normal fallback.
+const PORT_RANGE_MIN = 8080;
+const PORT_RANGE_MAX = 8089;
+const backupPorts = [];
+for (let p = PORT_RANGE_MIN; p <= PORT_RANGE_MAX; p += 1) {
+  if (p !== preferredPort) backupPorts.push(p);
+}
+for (let i = backupPorts.length - 1; i > 0; i -= 1) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [backupPorts[i], backupPorts[j]] = [backupPorts[j], backupPorts[i]];
+}
+const portsToTry = [preferredPort, ...backupPorts, 0];
+
+function onListening() {
+  // The address the system really gave us. Some tools and security software move it.
+  const bound = server.address();
+  const boundPort = bound.port;
+  activePort = boundPort;
+  boundAddress = bound.address;
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
-  console.log(`[ticker] page:  http://${shown}:${port}/`);
-  console.log(`[ticker] control: http://${shown}:${port}/control`);
-  console.log(`[ticker] data:  http://${shown}:${port}/api/headlines`);
+  console.log(`[ticker] page:  http://${shown}:${boundPort}/`);
+  console.log(`[ticker] control: http://${shown}:${boundPort}/control`);
+  console.log(`[ticker] data:  http://${shown}:${boundPort}/api/headlines`);
+  if (boundPort !== preferredPort) {
+    console.log(`[ticker] port ${preferredPort} was busy. Use the links above, with port ${boundPort}.`);
+    if (boundPort < PORT_RANGE_MIN || boundPort > PORT_RANGE_MAX) {
+      console.log(`[ticker] warning: port ${boundPort} is outside ${PORT_RANGE_MIN}-${PORT_RANGE_MAX}. The firewall rule does not open it.`);
+    }
+  }
   const dir = outputDir(startupConfig);
   const names = OUTPUT_FILES.map((entry) => path.join(path.basename(dir), entry.file)).join(', ');
   console.log(`[ticker] files: ${names}`);
-
-  // The address the system really gave us. Some tools and security software move it.
-  const bound = server.address();
-  console.log(`[ticker] bound to ${bound.address}:${bound.port}`);
+  console.log(`[ticker] bound to ${bound.address}:${boundPort}`);
   if (bound.address === '127.0.0.1' && host !== '127.0.0.1' && host !== 'localhost') {
     console.log(`[ticker] warning: host is ${host}, but the server opened only on 127.0.0.1.`);
     console.log('[ticker] another program changed the address. Start the ticker from start-ticker.cmd.');
@@ -517,7 +585,7 @@ server.listen(port, host, () => {
 
   if (bound.address !== '127.0.0.1') {
     for (const address of lanAddresses()) {
-      console.log(`[ticker] on the network: http://${address}:${port}/control`);
+      console.log(`[ticker] on the network: http://${address}:${boundPort}/control`);
     }
   }
 
@@ -529,4 +597,42 @@ server.listen(port, host, () => {
   lastRefresh = Date.now();
   refresh();
   schedule();
-});
+}
+
+function listenOn(portToUse) {
+  return new Promise((resolve, reject) => {
+    const onOk = () => {
+      server.removeListener('error', onFailed);
+      resolve();
+    };
+    const onFailed = (err) => {
+      server.removeListener('listening', onOk);
+      reject(err);
+    };
+    server.once('listening', onOk);
+    server.once('error', onFailed);
+    server.listen(portToUse, host);
+  });
+}
+
+// The last port is 0, which always works, so this loop always ends.
+async function startServer() {
+  for (let i = 0; i < portsToTry.length; i += 1) {
+    const portToUse = portsToTry[i];
+    try {
+      await listenOn(portToUse);
+      onListening();
+      return;
+    } catch (err) {
+      if (err.code !== 'EADDRINUSE') {
+        console.error(`[ticker] cannot start on port ${portToUse}: ${err.message}`);
+        process.exitCode = 1;
+        return;
+      }
+      const next = portsToTry[i + 1];
+      console.log(`[ticker] port ${portToUse} is in use. ${next === 0 ? 'Trying any free port.' : `Trying port ${next}.`}`);
+    }
+  }
+}
+
+startServer();

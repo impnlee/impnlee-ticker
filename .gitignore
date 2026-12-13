@@ -2,6 +2,7 @@
 out/
 node_modules/
 .freebuff/
+autostart-node.txt
 
 # Windows and editor noise
 Thumbs.db

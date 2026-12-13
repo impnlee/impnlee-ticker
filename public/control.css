@@ -320,7 +320,7 @@ button.remove:hover {
   flex: 0 0 auto;
 }
 
-body.locked main > section:not(#locked) {
+body.locked main > section:not(#locked):not(#address) {
   display: none;
 }
 

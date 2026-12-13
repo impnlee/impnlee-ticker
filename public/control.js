@@ -5,6 +5,8 @@ const headlineList = document.getElementById('headlines');
 const separatorInput = document.getElementById('separator');
 const presetsEl = document.getElementById('presets');
 const filesEl = document.getElementById('files');
+const networkNote = document.getElementById('network-note');
+const networkLinks = document.getElementById('network-links');
 const stylesEl = document.getElementById('styles');
 const keyInput = document.getElementById('key-input');
 const lockedCard = document.getElementById('locked');
@@ -238,6 +240,34 @@ function renderFiles(paths) {
   }
 }
 
+function renderNetwork(config) {
+  const port = Number(config.port) || 8080;
+  const configured = Number(config.configuredPort) || port;
+
+  networkNote.textContent = port === configured
+    ? `The server uses port ${port}. Open one of these on the phone:`
+    : `Port ${configured} was busy. The server uses port ${port}. Open one of these on the phone:`;
+
+  networkLinks.innerHTML = '';
+  for (const link of config.links || []) {
+    const row = makeRow(`
+      <div class="file-row">
+        <div class="file-head">
+          <span class="file-name"></span>
+          <a class="ghost" target="_blank" rel="noreferrer">Open</a>
+        </div>
+        <code class="file-path"></code>
+      </div>
+    `);
+
+    const local = link.includes('127.0.0.1');
+    row.querySelector('.file-name').textContent = local ? 'This computer' : new URL(link).host;
+    row.querySelector('.file-path').textContent = link;
+    row.querySelector('a').href = link;
+    networkLinks.append(row);
+  }
+}
+
 function setStatus(state) {
   const count = Array.isArray(state.items) ? state.items.length : 0;
   const time = state.generatedAt ? new Date(state.generatedAt).toLocaleTimeString() : 'not yet';
@@ -347,9 +377,20 @@ function fill(config) {
   updatePreview();
 }
 
+// The address needs no key, so the locked page can show it too.
+async function loadAddress() {
+  try {
+    const response = await fetch('/api/address', { cache: 'no-store' });
+    if (response.ok) renderNetwork(await response.json());
+  } catch {
+    networkNote.textContent = 'Cannot read the address from the server.';
+  }
+}
+
 async function start() {
   renderPresets();
   initStyles();
+  loadAddress();
   try {
     const [configResponse, stateResponse] = await Promise.all([
       api('/api/config'),
