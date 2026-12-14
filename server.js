@@ -10,6 +10,8 @@ const { collectHeadlines } = require('./lib/headlines');
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const CONFIG_PATH = path.join(ROOT, 'config.json');
+// The shipped default. A fresh clone has no config.json, so it starts from this.
+const EXAMPLE_CONFIG_PATH = path.join(ROOT, 'config.example.json');
 const LOG_PATH = path.join(ROOT, 'out', 'server.log');
 const LOG_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -751,6 +753,18 @@ function schedule() {
   }, 5000);
 }
 
+// A fresh clone has no config.json. Make one from the example, so it starts.
+function ensureConfig() {
+  if (fs.existsSync(CONFIG_PATH)) return;
+  try {
+    fs.copyFileSync(EXAMPLE_CONFIG_PATH, CONFIG_PATH);
+    console.log('[ticker] made config.json from config.example.json');
+  } catch {
+    // No example either. loadConfig() then says what is wrong.
+  }
+}
+
+ensureConfig();
 const startupConfig = loadConfig();
 const preferredPort = Number(process.env.PORT) || Number(startupConfig.port) || 8080;
 const host = process.env.HOST || startupConfig.host || '127.0.0.1';

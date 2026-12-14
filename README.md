@@ -49,7 +49,9 @@ The ticker page shows no source labels. The JSON and CSV files keep the source f
 
 ## Settings
 
-Change `config.json` by hand before the first start, or use the control page:
+Your settings live in `config.json`. Git does not track this file, so your live settings never go into a commit.
+
+A fresh clone has no `config.json`. On the first start the server copies `config.example.json` to `config.json`. Change that file by hand before the first start, or use the control page:
 
 - `port` and `host`
 - `feeds` (name, URL, number of items)

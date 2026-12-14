@@ -1,5 +1,7 @@
 # Kept out of the repository
 out/
+# Your live settings. A fresh clone copies config.example.json to it.
+config.json
 node_modules/
 public/separator/
 .freebuff/

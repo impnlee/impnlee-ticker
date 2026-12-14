@@ -38,7 +38,12 @@ URL options for the ticker page: `?style=ticker|list`, `?sep=...`
 
 ## Settings
 
-`config.json` holds the settings. The control page writes this file.
+`config.json` holds the settings. The control page writes this file. Git
+ignores it, so the live settings stay out of commits.
+
+`config.example.json` is the shipped default and is tracked. A fresh clone has
+no `config.json`; `ensureConfig()` in `server.js` copies the example before the
+settings are read. Keep the two files in step when you add a setting.
 
 - `port`, `host` – where the server listens.
 - `style` – `ticker` or `list`.
