@@ -32,8 +32,8 @@ see the real address.
 | `/out/ticker.csv` | Table: title, source, link, published. |
 | `/out/cache.json` | The saved list that survives a restart. |
 
-URL options for the ticker page: `?style=ticker|list`, `?sep=...`,
-`?speed=...`, `?refresh=...`.
+URL options for the ticker page: `?style=ticker|list`, `?sep=...`
+(this forces the text separator), `?speed=...`, `?refresh=...`.
 
 ## Settings
 
@@ -42,6 +42,15 @@ URL options for the ticker page: `?style=ticker|list`, `?sep=...`,
 - `port`, `host` – where the server listens.
 - `style` – `ticker` or `list`.
 - `separator` – text between headlines, up to 12 characters.
+- `separatorImage` – a PNG, JPEG, GIF, WebP or SVG that replaces the
+  separator text on the ticker page. The control page writes the file to
+  `public/separator/` and saves the path in `config.json`. An empty value
+  means the text separator is used.
+- `fontColor`, `separatorColor` – colors on the ticker page. Only a full
+  `#rrggbb` value is kept; anything else gets the default.
+- `fontSize`, `separatorSize` – text sizes in px, 10–120 and 8–120.
+- `transparentBackground` – `true` clears the bar background, the top and
+  bottom lines and the red left bar. Use it in OBS.
 - `maxItems`, `refreshSeconds`, `manualSource`, `manualHeadlines`, `feeds`.
 - `outputDir` – folder for the four output files. Default `out`.
 
@@ -59,10 +68,25 @@ it on the next save.
 - `lib/headlines.js` – `collectHeadlines(config)`, returns manual lines and one
   report per feed.
 - `public/` – the ticker page and the control page. No build step.
+  `public/style.css` reads the colors and sizes as CSS variables
+  (`--text`, `--sep`, `--item-size`, `--sep-size`), set by `ticker.js`.
+  The `transparent` class on `body` removes the background.
 
 ## Behaviour to keep
 
-- Manual headlines come first and carry the `manualSource` label.
+- Manual headlines come first. The ticker page shows no source labels;
+  `manualSource` only goes to the JSON and CSV files.
+- In `config.json`, `manualHeadlines` holds `{ title, image }` objects. An
+  empty `image` uses the shared separator. A plain string is still accepted
+  and becomes `{ title, image: "" }` on the next save. The control page
+  uploads a headline image as `public/separator/headline-<id>.<ext>` (route
+  `POST /api/separator-image?name=<id>`), and the ticker shows it after that
+  headline.
+- Uploaded images never go into git: `public/separator/` is in `.gitignore`.
+- Image files are removed when they are no longer used:
+  `DELETE /api/separator-image?image=/separator/x.png` deletes one file, the
+  control page calls it when you remove an image or delete a headline, and
+  every save runs `deleteUnusedSeparatorFiles()` to clear the rest.
 - A feed that fails shows its saved items from `out/cache.json`.
 - The cache is written only when a feed answers, or when no feeds are set.
 - Duplicate titles are removed, case-insensitive, before `maxItems` is applied.

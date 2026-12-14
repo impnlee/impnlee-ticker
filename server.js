@@ -46,8 +46,24 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.csv': 'text/csv; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
 };
+
+// The image types the control page can upload as a separator.
+const SEPARATOR_IMAGE_TYPES = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+};
+const SEPARATOR_IMAGE_DIR = path.join(PUBLIC_DIR, 'separator');
+const SEPARATOR_FILE_NAME = /^[a-z0-9-]+\.(png|jpe?g|gif|webp|svg)$/i;
 
 let state = { items: [], generatedAt: null, error: null, separator: ' • ', feedReports: [] };
 // The port and address the server really got. They differ from config.json after a fallback.
@@ -131,6 +147,59 @@ function clampInt(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(number)));
 }
 
+// A separator image is a saved file under /separator, or a full http(s) URL.
+function cleanImagePath(value) {
+  const text = typeof value === 'string' ? value.trim().slice(0, 500) : '';
+  if (/^https?:\/\//i.test(text)) return text;
+  return separatorFileName(text) ? text : '';
+}
+
+// The file name inside a /separator path, or '' when the path is not one of ours.
+function separatorFileName(value) {
+  const text = String(value || '').split('?')[0];
+  if (!text.startsWith('/separator/')) return '';
+  const name = path.basename(text);
+  return SEPARATOR_FILE_NAME.test(name) ? name : '';
+}
+
+// Every file the settings still use: the shared image and each headline image.
+function usedSeparatorFiles(config) {
+  const used = new Set();
+  const add = (value) => {
+    const name = separatorFileName(value);
+    if (name) used.add(name);
+  };
+
+  add(config && config.separatorImage);
+  const headlines = config && Array.isArray(config.manualHeadlines) ? config.manualHeadlines : [];
+  for (const entry of headlines) {
+    if (entry && typeof entry === 'object') add(entry.image);
+  }
+  return used;
+}
+
+// Remove every image in public/separator that no setting points to.
+function deleteUnusedSeparatorFiles(config) {
+  if (!fs.existsSync(SEPARATOR_IMAGE_DIR)) return 0;
+  const used = usedSeparatorFiles(config);
+  let removed = 0;
+
+  for (const name of fs.readdirSync(SEPARATOR_IMAGE_DIR)) {
+    if (used.has(name)) continue;
+    fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, name), { force: true });
+    removed += 1;
+  }
+
+  if (removed > 0) console.log(`[ticker] removed ${removed} unused separator image${removed === 1 ? '' : 's'}`);
+  return removed;
+}
+
+// Only a full #rrggbb color is kept. Anything else gets the default.
+function cleanColor(value, fallback) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^#[0-9a-f]{6}$/i.test(text) ? text.toLowerCase() : fallback;
+}
+
 // Check the settings from the control page, then keep only the fields we know.
 function normaliseConfig(input, current) {
   if (!input || typeof input !== 'object') throw new Error('The settings are empty.');
@@ -148,15 +217,30 @@ function normaliseConfig(input, current) {
     cleanFeeds.push({ name, url, limit: clampInt(feed.limit, 1, 50, 5) });
   });
 
+  // A headline is text, with an optional image after it. Old configs hold plain text.
   const manualHeadlines = (Array.isArray(input.manualHeadlines) ? input.manualHeadlines : [])
-    .map((headline) => String(headline || '').replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
+    .map((entry) => {
+      const source = typeof entry === 'string' ? { title: entry } : entry || {};
+      return {
+        title: String(source.title || '').replace(/\s+/g, ' ').trim(),
+        image: cleanImagePath(source.image),
+      };
+    })
+    .filter((entry) => entry.title);
 
   return {
     port: current.port,
     host: current.host || '127.0.0.1',
     style: input.style === 'list' ? 'list' : 'ticker',
     separator: typeof input.separator === 'string' ? input.separator.slice(0, 12) : ' • ',
+    separatorImage: typeof input.separatorImage === 'string'
+      ? cleanImagePath(input.separatorImage)
+      : current.separatorImage || '',
+    fontColor: cleanColor(input.fontColor, '#f4f6fb'),
+    separatorColor: cleanColor(input.separatorColor, '#ff4d4d'),
+    fontSize: clampInt(input.fontSize, 10, 120, 26),
+    separatorSize: clampInt(input.separatorSize, 8, 120, 26),
+    transparentBackground: input.transparentBackground === true,
     maxItems: clampInt(input.maxItems, 1, 50, 12),
     refreshSeconds: clampInt(input.refreshSeconds, 15, 3600, 120),
     manualSource: current.manualSource || 'Studio',
@@ -168,6 +252,26 @@ function normaliseConfig(input, current) {
 
 function saveConfig(config) {
   fs.writeFileSync(CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+}
+
+// The uploaded image comes as raw bytes, so it cannot use readBody().
+function readRawBody(request, limitBytes = 5 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+
+    request.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limitBytes) {
+        reject(new Error('The image is too large. Use one under 5 MB.'));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on('end', () => resolve(Buffer.concat(chunks)));
+    request.on('error', reject);
+  });
 }
 
 function readBody(request, limitBytes = 200000) {
@@ -366,18 +470,30 @@ function lanAddresses() {
   return addresses;
 }
 
-function currentStyle() {
+// Everything the ticker page needs from the settings, in one read.
+function pageSettings() {
+  let config = {};
   try {
-    return loadConfig().style === 'list' ? 'list' : 'ticker';
+    config = loadConfig();
   } catch {
-    return 'ticker';
+    // Keep the defaults when the settings file is broken.
   }
+
+  return {
+    style: config.style === 'list' ? 'list' : 'ticker',
+    separatorImage: typeof config.separatorImage === 'string' ? config.separatorImage : '',
+    fontColor: cleanColor(config.fontColor, '#f4f6fb'),
+    separatorColor: cleanColor(config.separatorColor, '#ff4d4d'),
+    fontSize: clampInt(config.fontSize, 10, 120, 26),
+    separatorSize: clampInt(config.separatorSize, 8, 120, 26),
+    transparentBackground: config.transparentBackground === true,
+  };
 }
 
 function payload() {
   return {
     separator: state.separator,
-    style: currentStyle(),
+    ...pageSettings(),
     paths: currentFiles(),
     generatedAt: state.generatedAt,
     error: state.error,
@@ -464,6 +580,8 @@ const server = http.createServer(async (request, response) => {
       }
 
       saveConfig(config);
+      // Images of removed headlines, and replaced files, go now.
+      deleteUnusedSeparatorFiles(config);
       lastRefresh = Date.now();
       await refresh();
       return sendJson(response, 200, { config: publicConfig(config), state: payload() });
@@ -471,6 +589,70 @@ const server = http.createServer(async (request, response) => {
 
     if (url.pathname === '/control' || url.pathname === '/control/') {
       return sendFile(response, path.join(PUBLIC_DIR, 'control.html'));
+    }
+
+    // The control page sends the image file itself as the body.
+    if (url.pathname === '/api/separator-image') {
+      let current;
+      try {
+        current = loadConfig();
+      } catch (error) {
+        return sendJson(response, 500, { error: `Cannot read config.json: ${error.message}` });
+      }
+
+      if (request.method === 'DELETE') {
+        // ?image=/separator/x.png deletes that one file.
+        const imageParam = String(url.searchParams.get('image') || '');
+        if (imageParam) {
+          const name = separatorFileName(imageParam);
+          if (!name) return sendJson(response, 400, { error: 'Use an image path from /separator/.' });
+          fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, name), { force: true });
+          return sendJson(response, 200, { deleted: name });
+        }
+
+        // Only the shared separator file goes. Headline images stay.
+        if (fs.existsSync(SEPARATOR_IMAGE_DIR)) {
+          for (const old of fs.readdirSync(SEPARATOR_IMAGE_DIR)) {
+            if (old.startsWith('sep.')) fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, old), { force: true });
+          }
+        }
+        saveConfig({ ...current, separatorImage: '' });
+        return sendJson(response, 200, { separatorImage: '' });
+      }
+
+      if (request.method !== 'POST') return sendText(response, 405, 'Use POST or DELETE.');
+
+      // No name means the shared separator. A name means one headline image.
+      const nameParam = String(url.searchParams.get('name') || '').trim().toLowerCase();
+      if (nameParam && !/^[a-z0-9-]{1,40}$/.test(nameParam)) {
+        return sendJson(response, 400, { error: 'The image name can hold only a-z, 0-9 and -.' });
+      }
+      const name = nameParam || 'sep';
+
+      const type = String(request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      const ext = SEPARATOR_IMAGE_TYPES[type];
+      if (!ext) return sendJson(response, 400, { error: 'Use a PNG, JPEG, GIF, WebP or SVG image.' });
+
+      let body;
+      try {
+        body = await readRawBody(request);
+      } catch (error) {
+        return sendJson(response, 400, { error: error.message });
+      }
+      if (body.length === 0) return sendJson(response, 400, { error: 'The image is empty.' });
+
+      fs.mkdirSync(SEPARATOR_IMAGE_DIR, { recursive: true });
+      for (const old of fs.readdirSync(SEPARATOR_IMAGE_DIR)) {
+        if (old.startsWith(`${name}.`)) fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, old), { force: true });
+      }
+      fs.writeFileSync(path.join(SEPARATOR_IMAGE_DIR, `${name}.${ext}`), body);
+
+      const separatorImage = `/separator/${name}.${ext}?v=${Date.now()}`;
+      if (!nameParam) {
+        saveConfig({ ...current, separatorImage });
+        lastRefresh = Date.now();
+      }
+      return sendJson(response, 200, { separatorImage });
     }
 
     if (url.pathname === '/api/open-folder') {

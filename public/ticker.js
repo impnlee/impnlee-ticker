@@ -19,16 +19,41 @@ function escapeHtml(text) {
   return node.innerHTML;
 }
 
-function buildMarkup(items, separator) {
+function escapeAttr(text) {
+  return escapeHtml(text).replace(/"/g, '&quot;');
+}
+
+// A headline can carry its own image. Without one, the shared separator is used.
+function buildMarkup(items, separator, separatorImage) {
   return items
     .map((item) => {
-      const source = item.source
-        ? `<span class="source">${escapeHtml(item.source)}</span>`
-        : '';
-      const title = `<span class="title">${escapeHtml(item.title)}</span>`;
-      return `<span class="item">${source}${title}</span><span class="sep">${escapeHtml(separator)}</span>`;
+      const image = item.separatorImage || separatorImage;
+      const divider = image
+        ? `<img class="sep-img" src="${escapeAttr(image)}" alt="" />`
+        : `<span class="sep">${escapeHtml(separator)}</span>`;
+      return `<span class="item"><span class="title">${escapeHtml(item.title)}</span></span>${divider}`;
     })
     .join('');
+}
+
+// Colors, text sizes and the background come from the control page.
+function applyLook(data) {
+  const look = {
+    fontColor: data.fontColor || '#f4f6fb',
+    separatorColor: data.separatorColor || '#ff4d4d',
+    fontSize: Number(data.fontSize) || 26,
+    separatorSize: Number(data.separatorSize) || 26,
+    transparentBackground: data.transparentBackground === true,
+  };
+
+  const root = document.documentElement;
+  root.style.setProperty('--text', look.fontColor);
+  root.style.setProperty('--sep', look.separatorColor);
+  root.style.setProperty('--item-size', `${look.fontSize}px`);
+  root.style.setProperty('--sep-size', `${look.separatorSize}px`);
+  document.body.classList.toggle('transparent', look.transparentBackground);
+
+  return look;
 }
 
 function layout() {
@@ -48,10 +73,19 @@ function layout() {
 
 function render(data) {
   const items = Array.isArray(data.items) ? data.items : [];
+  const look = applyLook(data);
   const separator = separatorOverride !== null ? separatorOverride : data.separator || ' • ';
+  // ?sep= in the URL asks for text, so it wins over the saved image.
+  const separatorImage = separatorOverride !== null ? '' : data.separatorImage || '';
   const style = styleOverride || (data.style === 'list' ? 'list' : 'ticker');
   document.body.dataset.style = style;
-  const nextSignature = JSON.stringify([items.map((item) => item.title), separator, style]);
+  const nextSignature = JSON.stringify([
+    items.map((item) => [item.title, item.separatorImage || '']),
+    separator,
+    separatorImage,
+    style,
+    look,
+  ]);
 
   document.body.classList.toggle('ready', items.length > 0);
 
@@ -62,7 +96,7 @@ function render(data) {
   if (nextSignature === signature) return;
   signature = nextSignature;
 
-  const markup = buildMarkup(items, separator);
+  const markup = buildMarkup(items, separator, separatorImage);
   itemsEl.innerHTML = markup;
   cloneEl.innerHTML = markup;
   requestAnimationFrame(layout);

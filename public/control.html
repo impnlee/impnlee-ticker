@@ -40,18 +40,26 @@
           <h2>Manual headlines</h2>
           <button class="ghost" id="add-headline" type="button">Add headline</button>
         </div>
-        <p class="hint">These come first, before the feed items. They use the label “Studio”.</p>
+        <p class="hint">These come first, before the feed items. Add an image after any headline with the Image button.</p>
         <div class="rows" id="headlines"></div>
       </section>
 
       <section class="card">
         <h2>Separator</h2>
-        <p class="hint">The text between two headlines. Pick a preset or type your own.</p>
+        <p class="hint">What goes between two headlines. Pick a preset or type your own. An image replaces the text.</p>
         <div class="presets" id="presets"></div>
         <label class="field">
           <span>Separator text</span>
           <input id="separator" type="text" maxlength="12" spellcheck="false" />
         </label>
+        <label class="field sep-image-field">
+          <span>Separator image (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
+          <input id="separator-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+        </label>
+        <div class="sep-image-row" id="separator-image-row" hidden>
+          <img class="sep-image-preview" id="separator-image-preview" alt="Separator image" />
+          <button class="ghost" id="remove-separator-image" type="button">Remove image</button>
+        </div>
         <p class="preview" id="preview"></p>
       </section>
 
@@ -62,6 +70,35 @@
           <button type="button" data-style="ticker">Scrolling ticker</button>
           <button type="button" data-style="list">Stacked list</button>
         </div>
+      </section>
+
+      <section class="card">
+        <h2>Look</h2>
+        <p class="hint">Colors and text sizes on the ticker page. They do not change the vMix files.</p>
+        <div class="grid">
+          <label class="field">
+            <span>Headline color</span>
+            <input id="font-color" type="color" />
+          </label>
+          <label class="field">
+            <span>Separator color</span>
+            <input id="separator-color" type="color" />
+          </label>
+          <label class="field">
+            <span>Headline text size (px)</span>
+            <input id="font-size" type="number" min="10" max="120" />
+          </label>
+          <label class="field">
+            <span>Separator text size (px)</span>
+            <input id="separator-size" type="number" min="8" max="120" />
+          </label>
+        </div>
+        <p class="hint small-note">The separator color and size do not apply when you use a separator image.</p>
+        <label class="check">
+          <input id="transparent-background" type="checkbox" />
+          <span>Transparent background</span>
+        </label>
+        <p class="hint small-note">Hides the dark bar, the edge lines and the red bar on the left. Use it in OBS to show the video behind.</p>
       </section>
 
       <section class="card">

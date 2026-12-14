@@ -41,14 +41,20 @@ These files are in `out/` and are made for the vision mixers:
 
 The control page shows the full path of each file and has an Open button.
 
+The ticker page shows no source labels. The JSON and CSV files keep the source field.
+
 ## Settings
 
 Change `config.json` by hand before the first start, or use the control page:
 
 - `port` and `host`
 - `feeds` (name, URL, number of items)
-- `manualHeadlines` and `manualSource`
+- `manualHeadlines` and `manualSource`. A manual headline can have its own image: `{ "title": "Text", "image": "/separator/headline-xxx.png" }`. Plain text still works.
 - `style` (`ticker` or `list`)
 - `separator`
+- `separatorImage` - the image that replaces the separator text
+- `fontColor` and `separatorColor` - colors on the ticker page
+- `fontSize` and `separatorSize` - text sizes in px
+- `transparentBackground` - `true` clears the bar, borders and left bar, so OBS shows the video behind
 - `maxItems` and `refreshSeconds`
 - `outputDir`

@@ -1,6 +1,7 @@
 # Kept out of the repository
 out/
 node_modules/
+public/separator/
 .freebuff/
 autostart-node.txt
 

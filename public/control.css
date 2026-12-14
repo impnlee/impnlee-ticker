@@ -189,7 +189,54 @@ h2 + .hint {
 }
 
 .row.headline {
-  grid-template-columns: minmax(0, 1fr) 36px;
+  grid-template-columns: minmax(0, 1fr) 84px 36px;
+}
+
+.headline-image-button {
+  padding: 8px 10px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.headline-image-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.headline-image-preview {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.headline-image-preview[hidden] {
+  display: none;
+}
+
+.headline-image-preview img {
+  max-height: 36px;
+  max-width: 200px;
+  object-fit: contain;
+}
+
+.headline-image-preview .clear-image {
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.headline-image-preview .clear-image:hover {
+  border-color: var(--red);
+  color: var(--red);
 }
 
 input {
@@ -211,6 +258,57 @@ input:focus {
 
 input[type="number"] {
   text-align: center;
+}
+
+input[type="file"] {
+  padding: 7px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+input[type="color"] {
+  height: 38px;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.small-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  flex: 0 0 auto;
 }
 
 button {
@@ -339,6 +437,39 @@ button.remove:hover {
   color: var(--muted);
   overflow-wrap: anywhere;
   user-select: all;
+}
+
+.sep-image-field {
+  margin-top: 14px;
+}
+
+.sep-image-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.sep-image-row[hidden] {
+  display: none;
+}
+
+.sep-image-preview {
+  max-height: 46px;
+  max-width: 220px;
+  object-fit: contain;
+}
+
+.preview img.preview-sep {
+  height: 1.1em;
+  width: auto;
+  max-width: 4em;
+  object-fit: contain;
+  vertical-align: middle;
 }
 
 .preview {

@@ -3,6 +3,14 @@
 const feedList = document.getElementById('feeds');
 const headlineList = document.getElementById('headlines');
 const separatorInput = document.getElementById('separator');
+const separatorImageInput = document.getElementById('separator-image');
+const separatorImageRow = document.getElementById('separator-image-row');
+const separatorImagePreview = document.getElementById('separator-image-preview');
+const fontColorInput = document.getElementById('font-color');
+const separatorColorInput = document.getElementById('separator-color');
+const fontSizeInput = document.getElementById('font-size');
+const separatorSizeInput = document.getElementById('separator-size');
+const transparentInput = document.getElementById('transparent-background');
 const presetsEl = document.getElementById('presets');
 const filesEl = document.getElementById('files');
 const networkNote = document.getElementById('network-note');
@@ -28,7 +36,22 @@ const PRESETS = [
 let liveItems = [];
 let lastReports = [];
 let selectedStyle = 'ticker';
+let separatorImage = '';
 let messageTimer = 0;
+
+const look = {
+  fontColor: '#f4f6fb',
+  separatorColor: '#ff4d4d',
+  fontSize: 26,
+  separatorSize: 26,
+  transparentBackground: false,
+};
+
+function clampSize(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
 
 function makeRow(html) {
   const template = document.createElement('template');
@@ -95,20 +118,68 @@ function renderFeedStates(reports) {
   }
 }
 
-function headlineRow(text) {
+function showHeadlineImage(row) {
+  const image = row.dataset.image || '';
+  const preview = row.querySelector('.headline-image-preview');
+  preview.hidden = !image;
+  preview.querySelector('img').src = image;
+  row.querySelector('.headline-image-button').textContent = image ? 'Change' : 'Image';
+}
+
+async function deleteSeparatorFile(image) {
+  if (!image) return;
+  try {
+    const response = await fetch(`/api/separator-image?image=${encodeURIComponent(image)}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setMessage(data.error || 'Could not delete the image file.', true);
+    }
+  } catch (error) {
+    setMessage(`Could not delete the image file: ${error.message}`, true);
+  }
+}
+
+function clearHeadlineImage(row) {
+  const image = row.dataset.image || '';
+  row.dataset.image = '';
+  showHeadlineImage(row);
+  updatePreview();
+  deleteSeparatorFile(image);
+}
+
+function headlineRow(entry) {
+  const headline = typeof entry === 'string' ? { title: entry } : entry || {};
   const row = makeRow(`
     <div class="row headline">
       <input class="headline-text" placeholder="Write a headline" />
+      <button class="headline-image-button" type="button" title="Image after this headline">Image</button>
       <button class="remove" type="button" aria-label="Remove headline">×</button>
+      <div class="headline-image-preview" hidden>
+        <img alt="" />
+        <button class="clear-image" type="button">Remove image</button>
+      </div>
+      <input class="headline-image-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden />
     </div>
   `);
 
-  row.querySelector('.headline-text').value = text || '';
+  row.querySelector('.headline-text').value = headline.title || '';
+  row.dataset.image = headline.image || '';
+  showHeadlineImage(row);
+
   row.querySelector('.remove').addEventListener('click', () => {
+    const image = row.dataset.image || '';
     row.remove();
     updatePreview();
+    deleteSeparatorFile(image);
   });
   row.querySelector('.headline-text').addEventListener('input', updatePreview);
+  row.querySelector('.headline-image-button').addEventListener('click', () => {
+    row.querySelector('.headline-image-input').click();
+  });
+  row.querySelector('.headline-image-input').addEventListener('change', () => uploadHeadlineImage(row));
+  row.querySelector('.clear-image').addEventListener('click', () => clearHeadlineImage(row));
   return row;
 }
 
@@ -152,19 +223,45 @@ function updatePresetState() {
   }
 }
 
+function escapeHtml(text) {
+  const node = document.createElement('div');
+  node.textContent = String(text);
+  return node.innerHTML;
+}
+
+function renderSeparatorImage(url) {
+  separatorImage = typeof url === 'string' ? url : '';
+  separatorImageRow.hidden = !separatorImage;
+  separatorImagePreview.src = separatorImage;
+}
+
 function updatePreview() {
   const separator = separatorInput.value;
-  const manual = [...headlineList.querySelectorAll('.headline-text')]
-    .map((input) => input.value.trim())
-    .filter(Boolean);
-  const manualTitles = new Set(manual.map((title) => title.toLowerCase()));
+  const manual = [...headlineList.querySelectorAll('.row.headline')]
+    .map((row) => ({
+      title: row.querySelector('.headline-text').value.trim(),
+      separatorImage: row.dataset.image || '',
+    }))
+    .filter((entry) => entry.title);
+  const manualTitles = new Set(manual.map((entry) => entry.title.toLowerCase()));
   const feedItems = liveItems.filter((item) => !manualTitles.has(item.title.toLowerCase()));
-  const previewItems = manual.map((title) => ({ title })).concat(feedItems);
-  const items = previewItems.slice(0, 6);
+  const items = manual.concat(feedItems).slice(0, 6);
 
-  previewEl.textContent = items.length
-    ? items.map((item) => item.title).join(separator)
-    : 'No headlines yet.';
+  if (items.length === 0) {
+    previewEl.textContent = 'No headlines yet.';
+  } else {
+    const titleSize = Math.min(look.fontSize, 20);
+    const separatorSize = Math.min(look.separatorSize, 20);
+    previewEl.style.fontSize = `${titleSize}px`;
+
+    previewEl.innerHTML = items.map((item) => {
+      const image = item.separatorImage || separatorImage;
+      const divider = image
+        ? `<img class="preview-sep" src="${escapeHtml(image).replace(/"/g, '&quot;')}" alt="" />`
+        : `<span style="color:${look.separatorColor};font-size:${separatorSize}px">${escapeHtml(separator)}</span>`;
+      return `<span style="color:${look.fontColor}">${escapeHtml(item.title)}</span>${divider}`;
+    }).join('');
+  }
   updatePresetState();
 }
 
@@ -245,15 +342,24 @@ function collect() {
     limit: Number(row.querySelector('.feed-limit').value) || 5,
   }));
 
-  const manualHeadlines = [...headlineList.querySelectorAll('.headline-text')]
-    .map((input) => input.value.trim())
-    .filter(Boolean);
+  const manualHeadlines = [...headlineList.querySelectorAll('.row.headline')]
+    .map((row) => ({
+      title: row.querySelector('.headline-text').value.trim(),
+      image: row.dataset.image || '',
+    }))
+    .filter((entry) => entry.title);
 
   return {
     feeds,
     manualHeadlines,
     style: selectedStyle,
     separator: separatorInput.value,
+    separatorImage,
+    fontColor: look.fontColor,
+    separatorColor: look.separatorColor,
+    fontSize: look.fontSize,
+    separatorSize: look.separatorSize,
+    transparentBackground: look.transparentBackground,
     maxItems: Number(maxItemsInput.value) || 12,
     refreshSeconds: Number(refreshInput.value) || 120,
   };
@@ -295,6 +401,77 @@ async function save() {
   }
 }
 
+async function uploadSeparatorImage() {
+  const file = separatorImageInput.files && separatorImageInput.files[0];
+  if (!file) return;
+
+  const image = await sendImage(file, '');
+  separatorImageInput.value = '';
+  if (!image) return;
+
+  renderSeparatorImage(image);
+  updatePreview();
+  setMessage('Separator image saved.');
+}
+
+// Send one image. No name is the shared separator. A name keeps the file apart.
+// Returns the saved path, or '' when the upload fails.
+async function sendImage(file, name) {
+  if (file.size > 5 * 1024 * 1024) {
+    setMessage('The image must be under 5 MB.', true);
+    return '';
+  }
+
+  setMessage('Uploading the image…');
+  try {
+    const query = name ? `?name=${name}` : '';
+    const response = await fetch(`/api/separator-image${query}`, {
+      method: 'POST',
+      headers: { 'content-type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+    const data = await response.json();
+
+    if (!response.ok) {
+      setMessage(data.error || 'The upload failed.', true);
+      return '';
+    }
+    return data.separatorImage;
+  } catch (error) {
+    setMessage(`The upload failed: ${error.message}`, true);
+    return '';
+  }
+}
+
+async function uploadHeadlineImage(row) {
+  const input = row.querySelector('.headline-image-input');
+  const file = input.files && input.files[0];
+  if (!file) return;
+
+  const image = await sendImage(file, `headline-${Date.now().toString(36)}`);
+  input.value = '';
+  if (!image) return;
+
+  row.dataset.image = image;
+  showHeadlineImage(row);
+  updatePreview();
+  setMessage('Image added. Press Save to keep it.');
+}
+
+async function removeSeparatorImage() {
+  setMessage('Removing the image…');
+  try {
+    const response = await fetch('/api/separator-image', { method: 'DELETE' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The server said no.');
+    renderSeparatorImage('');
+    updatePreview();
+    setMessage('Separator image removed.');
+  } catch (error) {
+    setMessage(`Could not remove the image: ${error.message}`, true);
+  }
+}
+
 async function refreshNow() {
   setMessage('Refreshing…');
   try {
@@ -321,6 +498,19 @@ function fill(config) {
   selectedStyle = config.style === 'list' ? 'list' : 'ticker';
   updateStyleButtons();
   separatorInput.value = typeof config.separator === 'string' ? config.separator : ' • ';
+  renderSeparatorImage(config.separatorImage);
+
+  look.fontColor = /^#[0-9a-f]{6}$/i.test(config.fontColor || '') ? config.fontColor : '#f4f6fb';
+  look.separatorColor = /^#[0-9a-f]{6}$/i.test(config.separatorColor || '') ? config.separatorColor : '#ff4d4d';
+  look.fontSize = Number(config.fontSize) > 0 ? Number(config.fontSize) : 26;
+  look.separatorSize = Number(config.separatorSize) > 0 ? Number(config.separatorSize) : 26;
+  look.transparentBackground = config.transparentBackground === true;
+  fontColorInput.value = look.fontColor;
+  separatorColorInput.value = look.separatorColor;
+  fontSizeInput.value = look.fontSize;
+  separatorSizeInput.value = look.separatorSize;
+  transparentInput.checked = look.transparentBackground;
+
   maxItemsInput.value = config.maxItems || 12;
   refreshInput.value = config.refreshSeconds || 120;
   updatePresetState();
@@ -359,6 +549,27 @@ async function start() {
 }
 
 separatorInput.addEventListener('input', updatePreview);
+separatorImageInput.addEventListener('change', uploadSeparatorImage);
+fontColorInput.addEventListener('input', () => {
+  look.fontColor = fontColorInput.value;
+  updatePreview();
+});
+separatorColorInput.addEventListener('input', () => {
+  look.separatorColor = separatorColorInput.value;
+  updatePreview();
+});
+fontSizeInput.addEventListener('input', () => {
+  look.fontSize = clampSize(fontSizeInput.value, 10, 120, 26);
+  updatePreview();
+});
+separatorSizeInput.addEventListener('input', () => {
+  look.separatorSize = clampSize(separatorSizeInput.value, 8, 120, 26);
+  updatePreview();
+});
+transparentInput.addEventListener('change', () => {
+  look.transparentBackground = transparentInput.checked;
+});
+document.getElementById('remove-separator-image').addEventListener('click', removeSeparatorImage);
 document.getElementById('add-feed').addEventListener('click', () => {
   feedList.append(feedRow({}));
   renderFeedStates(lastReports);
