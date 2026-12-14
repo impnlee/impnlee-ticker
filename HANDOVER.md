@@ -27,6 +27,7 @@ see the real address.
 | `/` | The ticker page. Use it in OBS and CasparCG. |
 | `/control` | Settings, feeds, manual headlines, output files. |
 | `/api/headlines` | JSON for the page and for other tools. |
+| `/api/events` | Server-sent events. The ticker page keeps this open and fetches when the server says the list changed. |
 | `/out/ticker.txt` | Plain text, one line, joined by the separator. |
 | `/out/ticker.json` | One object per headline. |
 | `/out/ticker.csv` | Table: title, source, link, published. |
@@ -95,6 +96,24 @@ it on the next save.
 ## Known limits
 
 - The ticker is a web page. vMix reads the output files.
+- The ticker page fetches at once when a refresh or a save ends, because
+  `refresh()` and the image routes call `notifyClients()`. The timer is only
+  a backup. Each open page holds one connection to `/api/events`.
+- `writeEvent()` drops a page that is ended or destroyed, and each event
+  stream has an `error` handler. So a closed page cannot break the server.
+- The control page opens `/api/events` too. `syncSettings()` reads the settings
+  again. `settingsSignature()` compares them with the form, so a refresh that
+  keeps the settings does not touch it. It refills the form only when they
+  differ, and only when the page has no unsaved edit and no field is active.
+  Then it asks the user to reload, because a refill would lose their typing.
+  A save puts the saved values in the fields it already has (`applySavedSettings()`),
+  so a clamped value shows and the caret stays. A page load or a save from
+  another page still rebuilds the rows (`fill()`).
+  If an event comes in while `syncSettings()` is reading, `syncPending` makes
+  it read once more when that read ends, so the newest change always shows.
+- An image upload or removal saves the settings at once, so
+  `rememberSavedSettings()` reads them again and clears `dirty` unless other
+  fields still hold unsaved edits.
 - On the network, anyone who opens the control page can change the settings.
 - Windows Firewall needs an inbound rule for the port. One named
   `Ticker server 8080` was added for TCP 8080, all profiles.

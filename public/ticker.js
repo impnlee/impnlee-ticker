@@ -115,3 +115,7 @@ async function load() {
 window.addEventListener('resize', layout);
 load();
 setInterval(load, Math.max(10, refreshSeconds) * 1000);
+
+// The server says when the list or the settings change. Then fetch at once.
+const events = new EventSource('/api/events');
+events.addEventListener('message', load);

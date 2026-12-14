@@ -71,6 +71,31 @@ let activePort = 0;
 let boundAddress = '';
 let refreshing = null;
 let lastRefresh = 0;
+// The ticker pages that listen on /api/events.
+const listeners = new Set();
+
+// Write one line to a page. A closed page leaves the list here and then.
+function writeEvent(response, line) {
+  if (response.writableEnded || response.destroyed) {
+    listeners.delete(response);
+    return;
+  }
+  try {
+    response.write(line);
+  } catch {
+    listeners.delete(response);
+  }
+}
+
+// Tell every open page to fetch the new list.
+function notifyClients() {
+  for (const response of listeners) writeEvent(response, 'data: update\n\n');
+}
+
+// A comment line keeps idle connections open through proxies.
+setInterval(() => {
+  for (const response of listeners) writeEvent(response, ': ping\n\n');
+}, 25000).unref();
 
 function loadConfig() {
   return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
@@ -395,6 +420,7 @@ async function refresh() {
       console.error(`[ticker] refresh failed: ${state.error}`);
     } finally {
       refreshing = null;
+      notifyClients();
     }
 
     return state;
@@ -587,6 +613,22 @@ const server = http.createServer(async (request, response) => {
       return sendJson(response, 200, { config: publicConfig(config), state: payload() });
     }
 
+    // The ticker page keeps this open and fetches when the server says so.
+    if (url.pathname === '/api/events') {
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+        'access-control-allow-origin': '*',
+      });
+      response.write('retry: 3000\n\n');
+      // A write to a page that has gone away must not raise an error here.
+      response.on('error', () => listeners.delete(response));
+      listeners.add(response);
+      request.on('close', () => listeners.delete(response));
+      return;
+    }
+
     if (url.pathname === '/control' || url.pathname === '/control/') {
       return sendFile(response, path.join(PUBLIC_DIR, 'control.html'));
     }
@@ -617,6 +659,7 @@ const server = http.createServer(async (request, response) => {
           }
         }
         saveConfig({ ...current, separatorImage: '' });
+        notifyClients();
         return sendJson(response, 200, { separatorImage: '' });
       }
 
@@ -652,6 +695,7 @@ const server = http.createServer(async (request, response) => {
         saveConfig({ ...current, separatorImage });
         lastRefresh = Date.now();
       }
+      notifyClients();
       return sendJson(response, 200, { separatorImage });
     }
 

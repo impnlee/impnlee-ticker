@@ -41,6 +41,10 @@ These files are in `out/` and are made for the vision mixers:
 
 The control page shows the full path of each file and has an Open button.
 
+The ticker page updates at once when you save or press Refresh now. It also checks again every 120 seconds, or every `refresh` seconds from its URL.
+
+A second control page shows a save from another page at once. A refresh that does not change the settings leaves the page as it is. It waits when you have unsaved edits or a field is active. Then it asks you to reload.
+
 The ticker page shows no source labels. The JSON and CSV files keep the source field.
 
 ## Settings

@@ -38,6 +38,15 @@ let lastReports = [];
 let selectedStyle = 'ticker';
 let separatorImage = '';
 let messageTimer = 0;
+// The page is dirty after an edit, and while this page saves or uploads.
+let dirty = false;
+let syncing = false;
+// A change came while this page was reading the settings. Read them once more.
+let syncPending = false;
+// The settings the form shows now. A refresh that keeps them can leave the form alone.
+let shownSettings = '';
+// The time of this page's own save or upload, so its own event is ignored.
+let ownChangeAt = 0;
 
 const look = {
   fontColor: '#f4f6fb',
@@ -374,6 +383,8 @@ async function save() {
     return;
   }
 
+  // The event for this save can come before the answer. Ignore it.
+  ownChangeAt = Date.now();
   setMessage('Saving…');
   try {
     const response = await fetch('/api/config', {
@@ -390,11 +401,14 @@ async function save() {
       return;
     }
 
+    // Show the values as saved, without moving the caret in the fields.
+    applySavedSettings(data.config);
+    ownChangeAt = Date.now();
     liveItems = data.state.items || [];
     setStatus(data.state);
     renderFeedStates(data.state.feeds);
     renderFiles(data.state.paths);
-    updatePreview();
+    dirty = false;
     setMessage(`Saved. ${liveItems.length} headlines.`);
   } catch (error) {
     setMessage(`Save failed: ${error.message}`, true);
@@ -405,12 +419,14 @@ async function uploadSeparatorImage() {
   const file = separatorImageInput.files && separatorImageInput.files[0];
   if (!file) return;
 
+  ownChangeAt = Date.now();
   const image = await sendImage(file, '');
   separatorImageInput.value = '';
   if (!image) return;
 
   renderSeparatorImage(image);
   updatePreview();
+  await rememberSavedSettings();
   setMessage('Separator image saved.');
 }
 
@@ -448,6 +464,7 @@ async function uploadHeadlineImage(row) {
   const file = input.files && input.files[0];
   if (!file) return;
 
+  ownChangeAt = Date.now();
   const image = await sendImage(file, `headline-${Date.now().toString(36)}`);
   input.value = '';
   if (!image) return;
@@ -455,10 +472,12 @@ async function uploadHeadlineImage(row) {
   row.dataset.image = image;
   showHeadlineImage(row);
   updatePreview();
+  ownChangeAt = Date.now();
   setMessage('Image added. Press Save to keep it.');
 }
 
 async function removeSeparatorImage() {
+  ownChangeAt = Date.now();
   setMessage('Removing the image…');
   try {
     const response = await fetch('/api/separator-image', { method: 'DELETE' });
@@ -466,6 +485,7 @@ async function removeSeparatorImage() {
     if (!response.ok) throw new Error(data.error || 'The server said no.');
     renderSeparatorImage('');
     updatePreview();
+    await rememberSavedSettings();
     setMessage('Separator image removed.');
   } catch (error) {
     setMessage(`Could not remove the image: ${error.message}`, true);
@@ -488,6 +508,24 @@ async function refreshNow() {
   }
 }
 
+function lookFromConfig(config) {
+  return {
+    fontColor: /^#[0-9a-f]{6}$/i.test(config.fontColor || '') ? config.fontColor : '#f4f6fb',
+    separatorColor: /^#[0-9a-f]{6}$/i.test(config.separatorColor || '') ? config.separatorColor : '#ff4d4d',
+    fontSize: Number(config.fontSize) > 0 ? Number(config.fontSize) : 26,
+    separatorSize: Number(config.separatorSize) > 0 ? Number(config.separatorSize) : 26,
+    transparentBackground: config.transparentBackground === true,
+  };
+}
+
+function showLookInputs() {
+  fontColorInput.value = look.fontColor;
+  separatorColorInput.value = look.separatorColor;
+  fontSizeInput.value = look.fontSize;
+  separatorSizeInput.value = look.separatorSize;
+  transparentInput.checked = look.transparentBackground;
+}
+
 function fill(config) {
   feedList.innerHTML = '';
   headlineList.innerHTML = '';
@@ -500,21 +538,83 @@ function fill(config) {
   separatorInput.value = typeof config.separator === 'string' ? config.separator : ' • ';
   renderSeparatorImage(config.separatorImage);
 
-  look.fontColor = /^#[0-9a-f]{6}$/i.test(config.fontColor || '') ? config.fontColor : '#f4f6fb';
-  look.separatorColor = /^#[0-9a-f]{6}$/i.test(config.separatorColor || '') ? config.separatorColor : '#ff4d4d';
-  look.fontSize = Number(config.fontSize) > 0 ? Number(config.fontSize) : 26;
-  look.separatorSize = Number(config.separatorSize) > 0 ? Number(config.separatorSize) : 26;
-  look.transparentBackground = config.transparentBackground === true;
-  fontColorInput.value = look.fontColor;
-  separatorColorInput.value = look.separatorColor;
-  fontSizeInput.value = look.fontSize;
-  separatorSizeInput.value = look.separatorSize;
-  transparentInput.checked = look.transparentBackground;
+  Object.assign(look, lookFromConfig(config));
+  showLookInputs();
 
   maxItemsInput.value = config.maxItems || 12;
   refreshInput.value = config.refreshSeconds || 120;
   updatePresetState();
   updatePreview();
+  shownSettings = settingsSignature(config);
+  dirty = false;
+}
+
+// Put a saved value in a field. When the caret is in it, the caret stays put.
+function setSavedValue(input, value) {
+  const next = String(value);
+  if (input.value === next) return;
+
+  let caret = null;
+  if (document.activeElement === input) {
+    try {
+      caret = input.selectionStart;
+    } catch {
+      caret = null;
+    }
+  }
+
+  input.value = next;
+  if (caret === null) return;
+
+  try {
+    const at = Math.min(caret, next.length);
+    input.setSelectionRange(at, at);
+  } catch {
+    // A number field has no caret to place.
+  }
+}
+
+// Show the values the server saved, without rebuilding the form.
+// Clamped and trimmed values go in, so the page shows what was saved.
+function applySavedSettings(config) {
+  const feeds = Array.isArray(config.feeds) ? config.feeds : [];
+  const feedRows = [...feedList.querySelectorAll('.row.feed')].filter(
+    (row) => row.querySelector('.feed-name').value.trim() || row.querySelector('.feed-url').value.trim(),
+  );
+  feedRows.forEach((row, index) => {
+    const feed = feeds[index];
+    if (!feed) return;
+    setSavedValue(row.querySelector('.feed-name'), feed.name || '');
+    setSavedValue(row.querySelector('.feed-url'), feed.url || '');
+    setSavedValue(row.querySelector('.feed-limit'), feed.limit || 5);
+  });
+
+  const headlines = Array.isArray(config.manualHeadlines) ? config.manualHeadlines : [];
+  const headlineRows = [...headlineList.querySelectorAll('.row.headline')].filter(
+    (row) => row.querySelector('.headline-text').value.trim(),
+  );
+  headlineRows.forEach((row, index) => {
+    const entry = headlines[index];
+    if (!entry) return;
+    const headline = typeof entry === 'string' ? { title: entry } : entry;
+    setSavedValue(row.querySelector('.headline-text'), headline.title || '');
+    row.dataset.image = headline.image || '';
+    showHeadlineImage(row);
+  });
+
+  selectedStyle = config.style === 'list' ? 'list' : 'ticker';
+  updateStyleButtons();
+  setSavedValue(separatorInput, typeof config.separator === 'string' ? config.separator : ' • ');
+  renderSeparatorImage(config.separatorImage);
+
+  Object.assign(look, lookFromConfig(config));
+  showLookInputs();
+  setSavedValue(maxItemsInput, config.maxItems || 12);
+  setSavedValue(refreshInput, config.refreshSeconds || 120);
+
+  updatePresetState();
+  updatePreview();
+  shownSettings = settingsSignature(config);
 }
 
 async function loadAddress() {
@@ -523,6 +623,95 @@ async function loadAddress() {
     if (response.ok) renderNetwork(await response.json());
   } catch {
     networkNote.textContent = 'Cannot read the address from the server.';
+  }
+}
+
+// The settings the form shows, as one string. Only these fields show on the page.
+// Empty feeds and empty headlines are dropped, as the server does.
+function settingsSignature(config) {
+  const text = (value) => (typeof value === 'string' ? value : '');
+  const number = (value) => Number(value) || 0;
+  const feed = (entry) => {
+    const source = entry || {};
+    return [text(source.name).trim(), text(source.url).trim(), number(source.limit)];
+  };
+  const headline = (entry) => {
+    const source = typeof entry === 'string' ? { title: entry } : entry || {};
+    return [text(source.title).replace(/\s+/g, ' ').trim(), text(source.image)];
+  };
+
+  return JSON.stringify([
+    (config.feeds || []).map(feed).filter(([name, url]) => name || url),
+    (config.manualHeadlines || []).map(headline).filter(([title]) => title),
+    text(config.style),
+    text(config.separator),
+    text(config.separatorImage),
+    text(config.fontColor),
+    text(config.separatorColor),
+    number(config.fontSize),
+    number(config.separatorSize),
+    config.transparentBackground === true,
+    number(config.maxItems),
+    number(config.refreshSeconds),
+  ]);
+}
+
+// An image saves the settings at once, so the page is clean again.
+// Edits of other fields still count as unsaved.
+async function rememberSavedSettings() {
+  ownChangeAt = Date.now();
+  try {
+    const response = await fetch('/api/config', { cache: 'no-store' });
+    if (!response.ok) return;
+    const config = await response.json();
+    shownSettings = settingsSignature(config);
+    dirty = settingsSignature(collect()) !== shownSettings;
+  } catch {
+    // The save still happened. The next event compares again.
+  }
+}
+
+async function syncSettings() {
+  if (syncing) {
+    syncPending = true;
+    return;
+  }
+  // This page just saved or uploaded. That event is not news here.
+  if (Date.now() - ownChangeAt < 2000) return;
+
+  syncing = true;
+  try {
+    const [configResponse, stateResponse] = await Promise.all([
+      fetch('/api/config', { cache: 'no-store' }),
+      fetch('/api/headlines', { cache: 'no-store' }),
+    ]);
+    if (!configResponse.ok || !stateResponse.ok) return;
+
+    const config = await configResponse.json();
+    const state = await stateResponse.json();
+    liveItems = state.items || [];
+
+    // A plain refresh keeps the settings, so the form stays as it is.
+    const changed = settingsSignature(config) !== shownSettings;
+    // Never refill over typing. A field that only has the caret is safe.
+    if (changed && (dirty || settingsSignature(collect()) !== shownSettings)) {
+      setMessage('Another page saved new settings. Reload this page to see them.');
+      return;
+    }
+    if (changed) fill(config);
+
+    setStatus(state);
+    renderFeedStates(state.feeds);
+    renderFiles(state.paths);
+  } catch {
+    // Keep the old values. The next change tries again.
+  } finally {
+    syncing = false;
+    // A change arrived during this read, so read once more.
+    if (syncPending) {
+      syncPending = false;
+      syncSettings();
+    }
   }
 }
 
@@ -589,5 +778,16 @@ document.getElementById('open-folder').addEventListener('click', async () => {
     setMessage(`Could not open the folder: ${error.message}`, true);
   }
 });
+
+// The server says when the list or the settings change on any page.
+document.addEventListener('input', () => {
+  dirty = true;
+});
+document.addEventListener('change', () => {
+  dirty = true;
+});
+
+const events = new EventSource('/api/events');
+events.addEventListener('message', syncSettings);
 
 start();
