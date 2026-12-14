@@ -753,19 +753,57 @@ function schedule() {
   }, 5000);
 }
 
+// A settings problem at start stops the server, but says which file and what to do.
+function stopWithSettingsError(problem, fix) {
+  console.error(`[ticker] ${problem}`);
+  console.error(`[ticker] ${fix}`);
+  process.exit(1);
+}
+
 // A fresh clone has no config.json. Make one from the example, so it starts.
 function ensureConfig() {
   if (fs.existsSync(CONFIG_PATH)) return;
+  if (!fs.existsSync(EXAMPLE_CONFIG_PATH)) {
+    return stopWithSettingsError(
+      'There is no config.json, and no config.example.json to make one from.',
+      'Get config.example.json from the repo, or copy config.example.json to config.json by hand.',
+    );
+  }
   try {
     fs.copyFileSync(EXAMPLE_CONFIG_PATH, CONFIG_PATH);
     console.log('[ticker] made config.json from config.example.json');
+  } catch (error) {
+    stopWithSettingsError(
+      `There is no config.json, and it could not be made from config.example.json: ${error.message}`,
+      'Check that the project folder can be written to, or copy config.example.json to config.json by hand.',
+    );
+  }
+}
+
+// Read the settings at start. A raw error would not say what to fix.
+function loadStartupConfig() {
+  let text;
+  try {
+    text = fs.readFileSync(CONFIG_PATH, 'utf8');
+  } catch (error) {
+    return stopWithSettingsError(
+      `Cannot read ${CONFIG_PATH}: ${error.message}`,
+      'Copy config.example.json to config.json, or restore the file from a backup.',
+    );
+  }
+  try {
+    return JSON.parse(text);
   } catch {
-    // No example either. loadConfig() then says what is wrong.
+    // Node repeats "is not valid JSON" in its own message, so use a short line.
+    return stopWithSettingsError(
+      `${path.basename(CONFIG_PATH)} is not valid JSON: a comma or bracket is wrong.`,
+      'Fix the file, or delete it. The next start makes a new one from config.example.json.',
+    );
   }
 }
 
 ensureConfig();
-const startupConfig = loadConfig();
+const startupConfig = loadStartupConfig();
 const preferredPort = Number(process.env.PORT) || Number(startupConfig.port) || 8080;
 const host = process.env.HOST || startupConfig.host || '127.0.0.1';
 

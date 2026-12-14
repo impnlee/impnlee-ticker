@@ -45,6 +45,12 @@ ignores it, so the live settings stay out of commits.
 no `config.json`; `ensureConfig()` in `server.js` copies the example before the
 settings are read. Keep the two files in step when you add a setting.
 
+A bad settings file stops the server at start with two lines from
+`stopWithSettingsError()`. They name the file and say what to do: restore the
+example, fix the JSON, or delete the file so the next start makes a new one.
+`loadStartupConfig()` uses the same path, so no raw JSON or file error reaches
+the console alone. The lines also go to `out/server.log` under the autostart.
+
 - `port`, `host` – where the server listens.
 - `style` – `ticker` or `list`.
 - `separator` – text between headlines, up to 12 characters.
