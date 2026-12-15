@@ -21,7 +21,7 @@ function escapeHtml(text) {
 }
 
 function escapeAttr(text) {
-  return escapeHtml(text).replace(/\"/g, '&quot;');
+  return escapeHtml(text).replace(/"/g, '&quot;');
 }
 
 // A headline can carry its own image. Without one, the shared separator is used.
