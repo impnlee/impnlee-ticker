@@ -123,8 +123,9 @@ it on the next save.
   A save puts the saved values in the fields it already has (`applySavedSettings()`),
   so a clamped value shows and the caret stays. A page load or a save from
   another page still rebuilds the rows (`fill()`).
-  An event within 2 seconds of this page's own save is ignored. The next
-  refresh event reads the settings again.
+  An event within 2 seconds of this page's own save is not ignored for good.
+  The page waits until that window ends, then reads the settings again, so a
+  save from another page in that window still shows.
   If an event comes in while `syncSettings()` is reading, `syncPending` makes
   it read once more when that read ends, so the newest change always shows.
 - An image upload or removal saves the settings at once, so
