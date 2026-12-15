@@ -65,3 +65,7 @@ A fresh clone has no `config.json`. On the first start the server copies `config
 - `csvByteOrderMark` - `true` adds a byte-order mark to `ticker.csv`, so Excel shows letters such as é and ü. The default is `false`.
 - `maxItems` and `refreshSeconds`
 - `outputDir`
+
+## Release
+
+Push a tag, for example `git push origin v1.4.0`. The workflow `.github/workflows/release-zip.yml` then makes `ticker-v1.4.0.zip` and attaches it to the release. If the release does not exist yet, the workflow makes it.
