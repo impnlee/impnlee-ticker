@@ -24,6 +24,13 @@ jobs:
           set -euo pipefail
           zip -r -X "$RUNNER_TEMP/ticker-$TAG.zip" . -x '.git/*' -x '.github/*' -x 'config.json' -x 'out/*' -x 'dist/*'
 
+      - name: Show the zip file list
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          unzip -l "$RUNNER_TEMP/ticker-$TAG.zip"
+
       - name: Attach the zip to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -37,4 +44,3 @@ jobs:
             gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
           fi
           echo "Attached $ZIP"
-          unzip -l "$ZIP"
