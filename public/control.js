@@ -48,6 +48,7 @@ let syncPending = false;
 let shownSettings = '';
 // The time of this page's own save or upload, so its own event is ignored.
 let ownChangeAt = 0;
+let ownChangeTimer = 0;
 
 const look = {
   fontColor: '#f4f6fb',
@@ -681,8 +682,14 @@ async function syncSettings() {
     syncPending = true;
     return;
   }
-  // This page just saved or uploaded. That event is not news here.
-  if (Date.now() - ownChangeAt < 2000) return;
+  // This page just saved or uploaded. Check again after that event has passed,
+  // so a save from another page in that window is not lost.
+  const wait = 2000 - (Date.now() - ownChangeAt);
+  if (wait > 0) {
+    clearTimeout(ownChangeTimer);
+    ownChangeTimer = setTimeout(syncSettings, wait);
+    return;
+  }
 
   syncing = true;
   try {
