@@ -11,6 +11,7 @@ const separatorColorInput = document.getElementById('separator-color');
 const fontSizeInput = document.getElementById('font-size');
 const separatorSizeInput = document.getElementById('separator-size');
 const transparentInput = document.getElementById('transparent-background');
+const csvBomInput = document.getElementById('csv-bom');
 const presetsEl = document.getElementById('presets');
 const filesEl = document.getElementById('files');
 const networkNote = document.getElementById('network-note');
@@ -301,7 +302,7 @@ function renderFiles(paths) {
 }
 
 function renderNetwork(config) {
-  const port = Number(config.port) || 8080;
+  const port = Number(config.port) || 8789;
   const configured = Number(config.configuredPort) || port;
 
   networkNote.textContent = port === configured
@@ -369,6 +370,7 @@ function collect() {
     fontSize: look.fontSize,
     separatorSize: look.separatorSize,
     transparentBackground: look.transparentBackground,
+    csvByteOrderMark: csvBomInput.checked,
     maxItems: Number(maxItemsInput.value) || 12,
     refreshSeconds: Number(refreshInput.value) || 120,
   };
@@ -543,6 +545,7 @@ function fill(config) {
 
   maxItemsInput.value = config.maxItems || 12;
   refreshInput.value = config.refreshSeconds || 120;
+  csvBomInput.checked = config.csvByteOrderMark === true;
   updatePresetState();
   updatePreview();
   shownSettings = settingsSignature(config);
@@ -611,6 +614,7 @@ function applySavedSettings(config) {
   showLookInputs();
   setSavedValue(maxItemsInput, config.maxItems || 12);
   setSavedValue(refreshInput, config.refreshSeconds || 120);
+  csvBomInput.checked = config.csvByteOrderMark === true;
 
   updatePresetState();
   updatePreview();
@@ -651,6 +655,7 @@ function settingsSignature(config) {
     number(config.fontSize),
     number(config.separatorSize),
     config.transparentBackground === true,
+    config.csvByteOrderMark === true,
     number(config.maxItems),
     number(config.refreshSeconds),
   ]);
