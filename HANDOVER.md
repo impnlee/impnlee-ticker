@@ -137,6 +137,15 @@ it on the next save.
   says so and notes that the firewall must open the new port before a phone
   can reach the controls.
 
+## Release
+
+Push a tag, for example `git push origin v1.4.0`. The workflow
+`.github/workflows/release-zip.yml` runs on every tag that starts with `v`. It
+makes `ticker-<tag>.zip` from the files in the checkout. The zip leaves out
+`config.json`, `out/` and `dist/`. The workflow then attaches the zip to the
+release, and makes the release if it is missing. You do not need a temporary
+branch.
+
 ## Ideas not built
 
 - Paging for the list style.
