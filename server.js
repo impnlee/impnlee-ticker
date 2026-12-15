@@ -138,7 +138,8 @@ function writeOutputs(config) {
 
 function csvField(value) {
   const text = String(value === null || value === undefined ? '' : value);
-  return /[\",\r\n]/.test(text) ? `\"${text.replace(/\"/g, '\"\"')}\"` : text;
+  const needsQuotes = text.includes('"') || text.includes(',') || text.includes('\r') || text.includes('\n');
+  return needsQuotes ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 // A plain table for vMix and spreadsheets: one row per headline.
@@ -803,7 +804,7 @@ function loadStartupConfig() {
   try {
     return JSON.parse(text);
   } catch {
-    // Node repeats \"is not valid JSON\" in its own message, so use a short line.
+    // Node adds its own text about JSON, so keep this line short.
     return stopWithSettingsError(
       `${path.basename(CONFIG_PATH)} is not valid JSON: a comma or bracket is wrong.`,
       'Fix the file, or delete it. The next start makes a new one from config.example.json.',
