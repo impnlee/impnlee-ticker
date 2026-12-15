@@ -10,6 +10,7 @@ const styleOverride = requestedStyle === 'list' || requestedStyle === 'ticker' ?
 const trackEl = document.getElementById('track');
 const itemsEl = document.getElementById('items');
 const cloneEl = document.getElementById('items-clone');
+const emptyEl = document.getElementById('empty');
 
 let signature = '';
 
@@ -20,7 +21,7 @@ function escapeHtml(text) {
 }
 
 function escapeAttr(text) {
-  return escapeHtml(text).replace(/"/g, '&quot;');
+  return escapeHtml(text).replace(/\"/g, '&quot;');
 }
 
 // A headline can carry its own image. Without one, the shared separator is used.
@@ -90,6 +91,7 @@ function render(data) {
   document.body.classList.toggle('ready', items.length > 0);
 
   if (items.length === 0) {
+    emptyEl.textContent = 'No headlines';
     signature = '';
     return;
   }
@@ -112,7 +114,18 @@ async function load() {
   }
 }
 
-window.addEventListener('resize', layout);
+// A resize fires many times. One read of the page size per frame is enough.
+let layoutQueued = false;
+function queueLayout() {
+  if (layoutQueued) return;
+  layoutQueued = true;
+  requestAnimationFrame(() => {
+    layoutQueued = false;
+    layout();
+  });
+}
+
+window.addEventListener('resize', queueLayout);
 load();
 setInterval(load, Math.max(10, refreshSeconds) * 1000);
 
