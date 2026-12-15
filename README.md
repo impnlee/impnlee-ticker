@@ -6,10 +6,10 @@ News ticker for OBS, CasparCG and vMix. It uses only Node's built-in modules, so
 
 Double-click `start-ticker.cmd`, or run `node server.js`.
 
-The server first tries port 8080. If that port is busy, it tries a port in 8080-8089, then any free port. The log tells you the port it used.
+The server uses port 8789. If that port is busy, it uses port 5678. If both are busy, it uses any free port. The log tells you the port it used.
 
-- Ticker page: `http://127.0.0.1:8080/`
-- Control page: `http://127.0.0.1:8080/control`
+- Ticker page: `http://127.0.0.1:8789/`
+- Control page: `http://127.0.0.1:8789/control`
 
 The control page has no password. Anyone who can open it can change the settings. Keep the port closed on networks you do not trust.
 
@@ -17,10 +17,10 @@ The control page has no password. Anyone who can open it can change the settings
 
 Use the computer's address and the port the server uses. The control page shows the links.
 
-- On the same network: `http://192.168.100.120:8080/control`
-- On Tailscale: `http://100.82.184.97:8080/control`
+- On the same network: `http://192.168.100.120:8789/control`
+- On Tailscale: `http://100.82.184.97:8789/control`
 
-The Windows Firewall rule `Ticker server 8080-8089` opens these ports.
+The Windows Firewall must open port 8789, and port 5678 as well. Add an inbound rule for TCP on both ports, all profiles.
 
 ## Start at logon
 
@@ -62,5 +62,6 @@ A fresh clone has no `config.json`. On the first start the server copies `config
 - `fontColor` and `separatorColor` - colors on the ticker page
 - `fontSize` and `separatorSize` - text sizes in px
 - `transparentBackground` - `true` clears the bar, borders and left bar, so OBS shows the video behind
+- `csvByteOrderMark` - `true` adds a byte-order mark to `ticker.csv`, so Excel shows letters such as é and ü. The default is `false`.
 - `maxItems` and `refreshSeconds`
 - `outputDir`

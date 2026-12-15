@@ -1,5 +1,5 @@
 {
-  "port": 8080,
+  "port": 8789,
   "host": "0.0.0.0",
   "style": "ticker",
   "separator": " \u2022 ",
@@ -9,6 +9,7 @@
   "fontSize": 32,
   "separatorSize": 32,
   "transparentBackground": false,
+  "csvByteOrderMark": false,
   "maxItems": 20,
   "refreshSeconds": 120,
   "manualSource": "Studio",

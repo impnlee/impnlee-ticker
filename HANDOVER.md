@@ -12,7 +12,7 @@ ticker for OBS, CasparCG and vMix. No dependencies. Node 18 or newer.
 - Windows: double-click `start-ticker.cmd`.
 - Any system: `node server.js`.
 
-Then open `http://127.0.0.1:8080/control`.
+Then open `http://127.0.0.1:8789/control`.
 
 On Windows, use `start-ticker.cmd` and not a plain `node server.js` when the
 phone must reach the page. Some tools set `NODE_OPTIONS` with a file
@@ -51,7 +51,7 @@ example, fix the JSON, or delete the file so the next start makes a new one.
 `loadStartupConfig()` uses the same path, so no raw JSON or file error reaches
 the console alone. The lines also go to `out/server.log` under the autostart.
 
-- `port`, `host` – where the server listens.
+- `port`, `host` – where the server listens. The default port is 8789.
 - `style` – `ticker` or `list`.
 - `separator` – text between headlines, up to 12 characters.
 - `separatorImage` – a PNG, JPEG, GIF, WebP or SVG that replaces the
@@ -63,6 +63,9 @@ the console alone. The lines also go to `out/server.log` under the autostart.
 - `fontSize`, `separatorSize` – text sizes in px, 10–120 and 8–120.
 - `transparentBackground` – `true` clears the bar background, the top and
   bottom lines and the red left bar. Use it in OBS.
+- `csvByteOrderMark` – `true` puts a byte-order mark (BOM) at the start of
+  `ticker.csv`, so Excel shows letters such as `é` and `ü`. The default is
+  `false`, because some tools read the mark as part of the first title.
 - `maxItems`, `refreshSeconds`, `manualSource`, `manualHeadlines`, `feeds`.
 - `outputDir` – folder for the four output files. Default `out`.
 
@@ -126,10 +129,14 @@ it on the next save.
   `rememberSavedSettings()` reads them again and clears `dirty` unless other
   fields still hold unsaved edits.
 - On the network, anyone who opens the control page can change the settings.
-- Windows Firewall needs an inbound rule for the port. One named
-  `Ticker server 8080` was added for TCP 8080, all profiles.
+- Windows Firewall needs an inbound rule for the port. Older notes named a
+  rule `Ticker server 8080`. The ticker now uses 8789, so add a rule for TCP
+  8789 and TCP 5678, all profiles.
+- `startServer()` tries the chosen port (8789 by default), then 5678, then any
+  free port (0), so a busy machine still starts. When it falls back, the log
+  says so and notes that the firewall must open the new port before a phone
+  can reach the controls.
 
 ## Ideas not built
 
 - Paging for the list style.
-- A byte-order mark option for the CSV file.
