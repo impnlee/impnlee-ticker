@@ -1,0 +1,40 @@
+name: Release zip
+
+# Runs when a version tag is pushed, for example: git push origin v1.4.0
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-zip:
+    name: Build and attach ticker-<tag>.zip
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Build the zip
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          zip -r -X "$RUNNER_TEMP/ticker-$TAG.zip" . -x '.git/*' -x '.github/*' -x 'config.json' -x 'out/*' -x 'dist/*'
+
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ZIP="$RUNNER_TEMP/ticker-$TAG.zip"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+          fi
+          echo "Attached $ZIP"
+          unzip -l "$ZIP"
