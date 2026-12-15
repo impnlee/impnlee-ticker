@@ -75,7 +75,7 @@ it on the next save.
 
 ## Code map
 
-- `server.js` – all routes, refresh and merge logic, cache, auth, CSV writer.
+- `server.js` – all routes, refresh and merge logic, cache, CSV writer.
   `OUTPUT_FILES` is the one list of output files. The writer, the `/out` links
   and the control page all use it. To add a file, add one line there and write
   it in `writeOutputs()`.
@@ -118,11 +118,14 @@ it on the next save.
 - The control page opens `/api/events` too. `syncSettings()` reads the settings
   again. `settingsSignature()` compares them with the form, so a refresh that
   keeps the settings does not touch it. It refills the form only when they
-  differ, and only when the page has no unsaved edit and no field is active.
+  differ, and only when the page has no unsaved edit.
   Then it asks the user to reload, because a refill would lose their typing.
   A save puts the saved values in the fields it already has (`applySavedSettings()`),
   so a clamped value shows and the caret stays. A page load or a save from
   another page still rebuilds the rows (`fill()`).
+  An event within 2 seconds of this page's own save is not ignored for good:
+  the page waits until that window ends, then reads the settings again, so a
+  save from another page in that window still shows.
   If an event comes in while `syncSettings()` is reading, `syncPending` makes
   it read once more when that read ends, so the newest change always shows.
 - An image upload or removal saves the settings at once, so
