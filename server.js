@@ -131,12 +131,14 @@ function writeOutputs(config) {
 
   fs.writeFileSync(files.text, titles.length ? `${titles.join(separator)}\n` : '', 'utf8');
   fs.writeFileSync(files.json, `${JSON.stringify(state.items, null, 2)}\n`, 'utf8');
-  fs.writeFileSync(files.csv, toCsv(state.items), 'utf8');
+  // Some tools read the BOM as part of the first title, so it is off by default.
+  const bom = config.csvByteOrderMark === true ? '\ufeff' : '';
+  fs.writeFileSync(files.csv, `${bom}${toCsv(state.items)}`, 'utf8');
 }
 
 function csvField(value) {
   const text = String(value === null || value === undefined ? '' : value);
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /[\",\r\n]/.test(text) ? `\"${text.replace(/\"/g, '\"\"')}\"` : text;
 }
 
 // A plain table for vMix and spreadsheets: one row per headline.
@@ -268,6 +270,7 @@ function normaliseConfig(input, current) {
     fontSize: clampInt(input.fontSize, 10, 120, 26),
     separatorSize: clampInt(input.separatorSize, 8, 120, 26),
     transparentBackground: input.transparentBackground === true,
+    csvByteOrderMark: input.csvByteOrderMark === true,
     maxItems: clampInt(input.maxItems, 1, 50, 12),
     refreshSeconds: clampInt(input.refreshSeconds, 15, 3600, 120),
     manualSource: current.manualSource || 'Studio',
@@ -330,7 +333,7 @@ async function refresh() {
     } catch (error) {
       state.error = `config.json is not valid: ${error.message}`;
       console.error(`[ticker] ${state.error}`);
-      refreshing = null;
+      notifyClients();
       return state;
     }
 
@@ -421,12 +424,15 @@ async function refresh() {
       state.error = String((error && error.message) || error);
       console.error(`[ticker] refresh failed: ${state.error}`);
     } finally {
-      refreshing = null;
       notifyClients();
     }
 
     return state;
-  })();
+  })().finally(() => {
+    // Clear it here, outside the work itself. A bad settings file returns at once,
+    // before the promise is stored, and an early clear would keep the old promise.
+    refreshing = null;
+  });
 
   return refreshing;
 }
@@ -472,7 +478,7 @@ function currentFiles() {
 
 // The port the server really uses, and the control links that reach it.
 function networkInfo(config) {
-  const configuredPort = Number(config.port) || 8080;
+  const configuredPort = Number(config.port) || DEFAULT_PORT;
   const port = activePort || configuredPort;
   const local = `http://127.0.0.1:${port}/control`;
   const links = boundAddress && boundAddress !== '127.0.0.1'
@@ -557,7 +563,10 @@ function sendFile(response, file) {
     'cache-control': 'no-cache',
     'access-control-allow-origin': '*',
   });
-  fs.createReadStream(file).pipe(response);
+  const stream = fs.createReadStream(file);
+  // The file can go away between the check and the read. Do not crash on that.
+  stream.on('error', () => response.destroy());
+  stream.pipe(response);
 }
 
 function isFile(file) {
@@ -794,7 +803,7 @@ function loadStartupConfig() {
   try {
     return JSON.parse(text);
   } catch {
-    // Node repeats "is not valid JSON" in its own message, so use a short line.
+    // Node repeats \"is not valid JSON\" in its own message, so use a short line.
     return stopWithSettingsError(
       `${path.basename(CONFIG_PATH)} is not valid JSON: a comma or bracket is wrong.`,
       'Fix the file, or delete it. The next start makes a new one from config.example.json.',
@@ -804,22 +813,16 @@ function loadStartupConfig() {
 
 ensureConfig();
 const startupConfig = loadStartupConfig();
-const preferredPort = Number(process.env.PORT) || Number(startupConfig.port) || 8080;
+// The fixed port order: the chosen port (8789 by default), then 5678, then any
+// free port, so a busy machine still starts.
+const DEFAULT_PORT = 8789;
+const FALLBACK_PORT = 5678;
+const preferredPort = Number(process.env.PORT) || Number(startupConfig.port) || DEFAULT_PORT;
 const host = process.env.HOST || startupConfig.host || '127.0.0.1';
 
-// Try the chosen port, then the backup range in random order, then any free port (0).
-// The firewall rule opens the backup range, so one rule covers every normal fallback.
-const PORT_RANGE_MIN = 8080;
-const PORT_RANGE_MAX = 8089;
-const backupPorts = [];
-for (let p = PORT_RANGE_MIN; p <= PORT_RANGE_MAX; p += 1) {
-  if (p !== preferredPort) backupPorts.push(p);
-}
-for (let i = backupPorts.length - 1; i > 0; i -= 1) {
-  const j = Math.floor(Math.random() * (i + 1));
-  [backupPorts[i], backupPorts[j]] = [backupPorts[j], backupPorts[i]];
-}
-const portsToTry = [preferredPort, ...backupPorts, 0];
+const portsToTry = [preferredPort];
+if (preferredPort !== FALLBACK_PORT) portsToTry.push(FALLBACK_PORT);
+if (!portsToTry.includes(0)) portsToTry.push(0);
 
 function onListening() {
   // The address the system really gave us. Some tools and security software move it.
@@ -833,9 +836,7 @@ function onListening() {
   console.log(`[ticker] data:  http://${shown}:${boundPort}/api/headlines`);
   if (boundPort !== preferredPort) {
     console.log(`[ticker] port ${preferredPort} was busy. Use the links above, with port ${boundPort}.`);
-    if (boundPort < PORT_RANGE_MIN || boundPort > PORT_RANGE_MAX) {
-      console.log(`[ticker] warning: port ${boundPort} is outside ${PORT_RANGE_MIN}-${PORT_RANGE_MAX}. The firewall rule does not open it.`);
-    }
+    console.log(`[ticker] note: a firewall rule must open port ${boundPort} before a phone can reach the controls.`);
   }
   const dir = outputDir(startupConfig);
   const names = OUTPUT_FILES.map((entry) => path.join(path.basename(dir), entry.file)).join(', ');
