@@ -7,7 +7,6 @@ const separatorOverride = params.has('sep') ? params.get('sep') : null;
 const requestedStyle = params.get('style');
 const styleOverride = requestedStyle === 'list' || requestedStyle === 'ticker' ? requestedStyle : null;
 
-const trackEl = document.getElementById('track');
 const itemsEl = document.getElementById('items');
 const cloneEl = document.getElementById('items-clone');
 const emptyEl = document.getElementById('empty');
@@ -68,7 +67,6 @@ function layout() {
   const seconds = Math.max(6, width / speed);
 
   document.body.classList.toggle('scroll', scrolling);
-  trackEl.style.setProperty('--duration', `${seconds}s`);
   document.documentElement.style.setProperty('--duration', `${seconds}s`);
 }
 
