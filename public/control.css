@@ -189,54 +189,7 @@ h2 + .hint {
 }
 
 .row.headline {
-  grid-template-columns: minmax(0, 1fr) 84px 36px;
-}
-
-.headline-image-button {
-  padding: 8px 10px;
-  background: var(--panel-soft);
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-size: 13px;
-}
-
-.headline-image-button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.headline-image-preview {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
-.headline-image-preview[hidden] {
-  display: none;
-}
-
-.headline-image-preview img {
-  max-height: 36px;
-  max-width: 200px;
-  object-fit: contain;
-}
-
-.headline-image-preview .clear-image {
-  padding: 5px 10px;
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.headline-image-preview .clear-image:hover {
-  border-color: var(--red);
-  color: var(--red);
+  grid-template-columns: minmax(0, 1fr) 36px;
 }
 
 input,

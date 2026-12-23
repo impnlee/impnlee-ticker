@@ -35,9 +35,6 @@ const weatherCustomUrlInput = document.getElementById('weather-custom-url');
 const weatherCustomFormatInput = document.getElementById('weather-custom-format');
 const weatherStateEl = document.getElementById('weather-state');
 const separatorInput = document.getElementById('separator');
-const separatorImageInput = document.getElementById('separator-image');
-const separatorImageRow = document.getElementById('separator-image-row');
-const separatorImagePreview = document.getElementById('separator-image-preview');
 const fontColorInput = document.getElementById('font-color');
 const separatorColorInput = document.getElementById('separator-color');
 const fontSizeInput = document.getElementById('font-size');
@@ -72,7 +69,25 @@ let lastReports = [];
 let marketsKeySaved = false;
 let weatherKeySaved = false;
 let selectedStyle = 'ticker';
-let separatorImage = '';
+function separatorField(inputId, configKey, label) {
+  const input = document.getElementById(inputId);
+  return {
+    input,
+    row: document.getElementById(`${inputId}-row`),
+    preview: document.getElementById(`${inputId}-preview`),
+    remove: document.getElementById(`remove-${inputId}`),
+    configKey,
+    value: '',
+    saved: `${label} separator image saved.`,
+    removed: `${label} separator image removed.`,
+  };
+}
+const separatorImageFields = {
+  '': separatorField('separator-image', 'separatorImage', 'Shared'),
+  manual: separatorField('manual-separator-image', 'manualSeparatorImage', 'Manual headline'),
+  markets: separatorField('markets-separator-image', 'marketsSeparatorImage', 'Stock market'),
+  weather: separatorField('weather-separator-image', 'weatherSeparatorImage', 'Weather'),
+};
 let messageTimer = 0;
 // The page is dirty after an edit, and while this page saves or uploads.
 let dirty = false;
@@ -173,68 +188,22 @@ function renderSourceStates(reports) {
   showStateLine(weatherStateEl, list.find((entry) => entry.key === 'weather'));
 }
 
-function showHeadlineImage(row) {
-  const image = row.dataset.image || '';
-  const preview = row.querySelector('.headline-image-preview');
-  preview.hidden = !image;
-  preview.querySelector('img').src = image;
-  row.querySelector('.headline-image-button').textContent = image ? 'Change' : 'Image';
-}
-
-async function deleteSeparatorFile(image) {
-  if (!image) return;
-  try {
-    const response = await fetch(`/api/separator-image?image=${encodeURIComponent(image)}`, {
-      method: 'DELETE',
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      setMessage(data.error || 'Could not delete the image file.', true);
-    }
-  } catch (error) {
-    setMessage(`Could not delete the image file: ${error.message}`, true);
-  }
-}
-
-function clearHeadlineImage(row) {
-  const image = row.dataset.image || '';
-  row.dataset.image = '';
-  showHeadlineImage(row);
-  updatePreview();
-  deleteSeparatorFile(image);
-}
-
 function headlineRow(entry) {
   const headline = typeof entry === 'string' ? { title: entry } : entry || {};
   const row = makeRow(`
     <div class="row headline">
       <input class="headline-text" placeholder="Write a headline" />
-      <button class="headline-image-button" type="button" title="Image after this headline">Image</button>
       <button class="remove" type="button" aria-label="Remove headline">×</button>
-      <div class="headline-image-preview" hidden>
-        <img alt="" />
-        <button class="clear-image" type="button">Remove image</button>
-      </div>
-      <input class="headline-image-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden />
     </div>
   `);
 
   row.querySelector('.headline-text').value = headline.title || '';
-  row.dataset.image = headline.image || '';
-  showHeadlineImage(row);
 
   row.querySelector('.remove').addEventListener('click', () => {
-    const image = row.dataset.image || '';
     row.remove();
     updatePreview();
-    deleteSeparatorFile(image);
   });
   row.querySelector('.headline-text').addEventListener('input', updatePreview);
-  row.querySelector('.headline-image-button').addEventListener('click', () => {
-    row.querySelector('.headline-image-input').click();
-  });
-  row.querySelector('.headline-image-input').addEventListener('change', () => uploadHeadlineImage(row));
-  row.querySelector('.clear-image').addEventListener('click', () => clearHeadlineImage(row));
   return row;
 }
 
@@ -316,10 +285,21 @@ function escapeHtml(text) {
   return node.innerHTML;
 }
 
-function renderSeparatorImage(url) {
-  separatorImage = typeof url === 'string' ? url : '';
-  separatorImageRow.hidden = !separatorImage;
-  separatorImagePreview.src = separatorImage;
+function setSeparatorImage(field, url) {
+  field.value = typeof url === 'string' ? url : '';
+  field.row.hidden = !field.value;
+  field.preview.src = field.value;
+}
+
+function renderSeparatorImages(config) {
+  for (const field of Object.values(separatorImageFields)) {
+    setSeparatorImage(field, config[field.configKey]);
+  }
+}
+
+function separatorImageFor(item) {
+  const field = item.group ? separatorImageFields[item.group] : null;
+  return (field && field.value) || separatorImageFields[''].value;
 }
 
 function updateMarketFields() {
@@ -362,7 +342,7 @@ function updatePreview() {
   const manual = [...headlineList.querySelectorAll('.row.headline')]
     .map((row) => ({
       title: row.querySelector('.headline-text').value.trim(),
-      separatorImage: row.dataset.image || '',
+      group: 'manual',
     }))
     .filter((entry) => entry.title);
   const manualTitles = new Set(manual.map((entry) => entry.title.toLowerCase()));
@@ -379,7 +359,7 @@ function updatePreview() {
     const gap = look.separatorGap;
 
     previewEl.innerHTML = items.map((item) => {
-      const image = item.separatorImage || separatorImage;
+      const image = separatorImageFor(item);
       const divider = image
         ? `<img class="preview-sep" style="margin:0 ${gap}px" src="${escapeHtml(image).replace(/"/g, '&quot;')}" alt="" />`
         : `<span style="margin:0 ${gap}px;color:${look.separatorColor};font-size:${separatorSize}px">${escapeHtml(separator)}</span>`;
@@ -469,16 +449,18 @@ function collect() {
   const manualHeadlines = [...headlineList.querySelectorAll('.row.headline')]
     .map((row) => ({
       title: row.querySelector('.headline-text').value.trim(),
-      image: row.dataset.image || '',
     }))
     .filter((entry) => entry.title);
+
+  const separatorImages = {};
+  for (const field of Object.values(separatorImageFields)) separatorImages[field.configKey] = field.value;
 
   return {
     feeds,
     manualHeadlines,
     style: selectedStyle,
     separator: separatorInput.value,
-    separatorImage,
+    ...separatorImages,
     fontColor: look.fontColor,
     separatorColor: look.separatorColor,
     fontSize: look.fontSize,
@@ -573,24 +555,26 @@ async function save() {
   }
 }
 
-async function uploadSeparatorImage() {
-  const file = separatorImageInput.files && separatorImageInput.files[0];
+async function uploadSeparatorImage(kind) {
+  const field = separatorImageFields[kind];
+  if (!field) return;
+  const file = field.input.files && field.input.files[0];
   if (!file) return;
 
   ownChangeAt = Date.now();
-  const image = await sendImage(file, '');
-  separatorImageInput.value = '';
+  const image = await sendImage(file, kind);
+  field.input.value = '';
   if (!image) return;
 
-  renderSeparatorImage(image);
+  setSeparatorImage(field, image);
   updatePreview();
   await rememberSavedSettings();
-  setMessage('Separator image saved.');
+  setMessage(field.saved);
 }
 
-// Send one image. No name is the shared separator. A name keeps the file apart.
+// Send one image. No kind is the shared separator. A kind is one separator group.
 // Returns the saved path, or '' when the upload fails.
-async function sendImage(file, name) {
+async function sendImage(file, kind) {
   if (file.size > 5 * 1024 * 1024) {
     setMessage('The image must be under 5 MB.', true);
     return '';
@@ -598,7 +582,7 @@ async function sendImage(file, name) {
 
   setMessage('Uploading the image…');
   try {
-    const query = name ? `?name=${name}` : '';
+    const query = kind ? `?kind=${encodeURIComponent(kind)}` : '';
     const response = await fetch(`/api/separator-image${query}`, {
       method: 'POST',
       headers: { 'content-type': file.type || 'application/octet-stream' },
@@ -610,41 +594,27 @@ async function sendImage(file, name) {
       setMessage(data.error || 'The upload failed.', true);
       return '';
     }
-    return data.separatorImage;
+    return data[separatorImageFields[kind].configKey];
   } catch (error) {
     setMessage(`The upload failed: ${error.message}`, true);
     return '';
   }
 }
 
-async function uploadHeadlineImage(row) {
-  const input = row.querySelector('.headline-image-input');
-  const file = input.files && input.files[0];
-  if (!file) return;
-
-  ownChangeAt = Date.now();
-  const image = await sendImage(file, `headline-${Date.now().toString(36)}`);
-  input.value = '';
-  if (!image) return;
-
-  row.dataset.image = image;
-  showHeadlineImage(row);
-  updatePreview();
-  ownChangeAt = Date.now();
-  setMessage('Image added. Press Save to keep it.');
-}
-
-async function removeSeparatorImage() {
+async function removeSeparatorImage(kind) {
+  const field = separatorImageFields[kind];
+  if (!field) return;
   ownChangeAt = Date.now();
   setMessage('Removing the image…');
   try {
-    const response = await fetch('/api/separator-image', { method: 'DELETE' });
+    const query = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+    const response = await fetch(`/api/separator-image${query}`, { method: 'DELETE' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'The server said no.');
-    renderSeparatorImage('');
+    setSeparatorImage(field, '');
     updatePreview();
     await rememberSavedSettings();
-    setMessage('Separator image removed.');
+    setMessage(field.removed);
   } catch (error) {
     setMessage(`Could not remove the image: ${error.message}`, true);
   }
@@ -697,7 +667,7 @@ function fill(config) {
   selectedStyle = config.style === 'list' ? 'list' : 'ticker';
   updateStyleButtons();
   separatorInput.value = typeof config.separator === 'string' ? config.separator : ' • ';
-  renderSeparatorImage(config.separatorImage);
+  renderSeparatorImages(config);
 
   Object.assign(look, lookFromConfig(config));
   showLookInputs();
@@ -789,14 +759,12 @@ function applySavedSettings(config) {
     if (!entry) return;
     const headline = typeof entry === 'string' ? { title: entry } : entry;
     setSavedValue(row.querySelector('.headline-text'), headline.title || '');
-    row.dataset.image = headline.image || '';
-    showHeadlineImage(row);
   });
 
   selectedStyle = config.style === 'list' ? 'list' : 'ticker';
   updateStyleButtons();
   setSavedValue(separatorInput, typeof config.separator === 'string' ? config.separator : ' • ');
-  renderSeparatorImage(config.separatorImage);
+  renderSeparatorImages(config);
 
   Object.assign(look, lookFromConfig(config));
   showLookInputs();
@@ -873,7 +841,7 @@ function settingsSignature(config) {
   };
   const headline = (entry) => {
     const source = typeof entry === 'string' ? { title: entry } : entry || {};
-    return [text(source.title).replace(/\s+/g, ' ').trim(), text(source.image)];
+    return [text(source.title).replace(/\s+/g, ' ').trim()];
   };
   const symbol = (entry) => {
     const source = typeof entry === 'string' ? { symbol: entry } : entry || {};
@@ -896,12 +864,14 @@ function settingsSignature(config) {
     text(weather.apiKey).trim() !== ''
   );
 
+  const separatorImages = Object.values(separatorImageFields).map((field) => text(config[field.configKey]));
+
   return JSON.stringify([
     (config.feeds || []).map(feed).filter(([name, url]) => name || url),
     (config.manualHeadlines || []).map(headline).filter(([title]) => title),
     text(config.style),
     text(config.separator),
-    text(config.separatorImage),
+    ...separatorImages,
     text(config.fontColor),
     text(config.separatorColor),
     number(config.fontSize),
@@ -1020,7 +990,10 @@ async function start() {
 }
 
 separatorInput.addEventListener('input', updatePreview);
-separatorImageInput.addEventListener('change', uploadSeparatorImage);
+for (const [kind, field] of Object.entries(separatorImageFields)) {
+  field.input.addEventListener('change', () => uploadSeparatorImage(kind));
+  field.remove.addEventListener('click', () => removeSeparatorImage(kind));
+}
 fontColorInput.addEventListener('input', () => {
   look.fontColor = fontColorInput.value;
   updatePreview();
@@ -1044,7 +1017,6 @@ separatorGapInput.addEventListener('input', () => {
 transparentInput.addEventListener('change', () => {
   look.transparentBackground = transparentInput.checked;
 });
-document.getElementById('remove-separator-image').addEventListener('click', removeSeparatorImage);
 document.getElementById('add-feed').addEventListener('click', () => {
   feedList.append(feedRow({}));
   renderFeedStates(lastReports);

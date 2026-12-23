@@ -68,6 +68,14 @@ const SEPARATOR_IMAGE_TYPES = {
 };
 const SEPARATOR_IMAGE_DIR = path.join(PUBLIC_DIR, 'separator');
 const SEPARATOR_FILE_NAME = /^[a-z0-9-]+\.(png|jpe?g|gif|webp|svg)$/i;
+// The config field and file prefix for each separator image upload.
+const SEPARATOR_IMAGE_KINDS = {
+  '': { key: 'separatorImage', prefix: 'sep' },
+  manual: { key: 'manualSeparatorImage', prefix: 'manual-sep' },
+  markets: { key: 'marketsSeparatorImage', prefix: 'markets-sep' },
+  weather: { key: 'weatherSeparatorImage', prefix: 'weather-sep' },
+};
+const SEPARATOR_IMAGE_KEYS = Object.values(SEPARATOR_IMAGE_KINDS).map((entry) => entry.key);
 
 let state = { items: [], generatedAt: null, error: null, separator: ' • ', feedReports: [], sourceReports: [] };
 // The port and address the server really got. They differ from config.json after a fallback.
@@ -198,18 +206,12 @@ function separatorFileName(value) {
   return SEPARATOR_FILE_NAME.test(name) ? name : '';
 }
 
-// Every file the settings still use: the shared image and each headline image.
+// Every saved image that the settings still point to.
 function usedSeparatorFiles(config) {
   const used = new Set();
-  const add = (value) => {
-    const name = separatorFileName(value);
+  for (const key of SEPARATOR_IMAGE_KEYS) {
+    const name = separatorFileName(config && config[key]);
     if (name) used.add(name);
-  };
-
-  add(config && config.separatorImage);
-  const headlines = config && Array.isArray(config.manualHeadlines) ? config.manualHeadlines : [];
-  for (const entry of headlines) {
-    if (entry && typeof entry === 'object') add(entry.image);
   }
   return used;
 }
@@ -342,25 +344,29 @@ function normaliseConfig(input, current) {
     cleanFeeds.push({ name, url, limit: clampInt(feed.limit, 1, 50, 5) });
   });
 
-  // A headline is text, with an optional image after it. Old configs hold plain text.
+  // A headline is text. Old configs can hold a plain string or an old { title, image } entry.
   const manualHeadlines = (Array.isArray(input.manualHeadlines) ? input.manualHeadlines : [])
     .map((entry) => {
       const source = typeof entry === 'string' ? { title: entry } : entry || {};
       return {
         title: String(source.title || '').replace(/\s+/g, ' ').trim(),
-        image: cleanImagePath(source.image),
       };
     })
     .filter((entry) => entry.title);
+
+  const separatorImages = {};
+  for (const key of SEPARATOR_IMAGE_KEYS) {
+    separatorImages[key] = typeof input[key] === 'string'
+      ? cleanImagePath(input[key])
+      : current[key] || '';
+  }
 
   return {
     port: current.port,
     host: current.host || '127.0.0.1',
     style: input.style === 'list' ? 'list' : 'ticker',
     separator: typeof input.separator === 'string' ? input.separator.slice(0, 12) : ' • ',
-    separatorImage: typeof input.separatorImage === 'string'
-      ? cleanImagePath(input.separatorImage)
-      : current.separatorImage || '',
+    ...separatorImages,
     fontColor: cleanColor(input.fontColor, '#f4f6fb'),
     separatorColor: cleanColor(input.separatorColor, '#ff4d4d'),
     fontSize: clampInt(input.fontSize, 10, 120, 26),
@@ -500,12 +506,15 @@ async function refresh() {
         const saved = savedSources.find((entry) => entry.key === key) || null;
         const fresh = result.items.length > 0;
         const fallback = !fresh && Boolean(saved && Array.isArray(saved.items) && saved.items.length > 0);
-        add(fresh ? result.items : fallback ? saved.items : []);
+        const withGroup = (list) => list.map((item) => ({ ...item, group: key }));
+        const freshItems = withGroup(result.items);
+        const savedItems = fallback ? withGroup(saved.items) : [];
+        add(fresh ? freshItems : fallback ? savedItems : []);
 
         if (fresh) {
-          cacheSources.push({ key, items: result.items, generatedAt: new Date().toISOString() });
+          cacheSources.push({ key, items: freshItems, generatedAt: new Date().toISOString() });
         } else if (fallback) {
-          cacheSources.push({ key, items: saved.items, generatedAt: saved.generatedAt || null });
+          cacheSources.push({ key, items: savedItems, generatedAt: saved.generatedAt || null });
         }
 
         sourceReports.push({
@@ -675,9 +684,14 @@ function pageSettings() {
     // Keep the defaults when the settings file is broken.
   }
 
+  const separatorImages = {};
+  for (const key of SEPARATOR_IMAGE_KEYS) {
+    separatorImages[key] = typeof config[key] === 'string' ? config[key] : '';
+  }
+
   return {
     style: config.style === 'list' ? 'list' : 'ticker',
-    separatorImage: typeof config.separatorImage === 'string' ? config.separatorImage : '',
+    ...separatorImages,
     fontColor: cleanColor(config.fontColor, '#f4f6fb'),
     separatorColor: cleanColor(config.separatorColor, '#ff4d4d'),
     fontSize: clampInt(config.fontSize, 10, 120, 26),
@@ -819,35 +833,25 @@ const server = http.createServer(async (request, response) => {
         return sendJson(response, 500, { error: `Cannot read config.json: ${error.message}` });
       }
 
-      if (request.method === 'DELETE') {
-        // ?image=/separator/x.png deletes that one file.
-        const imageParam = String(url.searchParams.get('image') || '');
-        if (imageParam) {
-          const name = separatorFileName(imageParam);
-          if (!name) return sendJson(response, 400, { error: 'Use an image path from /separator/.' });
-          fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, name), { force: true });
-          return sendJson(response, 200, { deleted: name });
-        }
+      const kind = String(url.searchParams.get('kind') || '');
+      if (!Object.prototype.hasOwnProperty.call(SEPARATOR_IMAGE_KINDS, kind)) {
+        return sendJson(response, 400, { error: 'Use kind=manual, markets, weather, or no kind.' });
+      }
+      const { key, prefix } = SEPARATOR_IMAGE_KINDS[kind];
 
-        // Only the shared separator file goes. Headline images stay.
+      if (request.method === 'DELETE') {
         if (fs.existsSync(SEPARATOR_IMAGE_DIR)) {
           for (const old of fs.readdirSync(SEPARATOR_IMAGE_DIR)) {
-            if (old.startsWith('sep.')) fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, old), { force: true });
+            if (old.startsWith(`${prefix}.`)) fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, old), { force: true });
           }
         }
-        saveConfig({ ...current, separatorImage: '' });
+        saveConfig({ ...current, [key]: '' });
+        deleteUnusedSeparatorFiles({ ...current, [key]: '' });
         notifyClients();
-        return sendJson(response, 200, { separatorImage: '' });
+        return sendJson(response, 200, { [key]: '' });
       }
 
       if (request.method !== 'POST') return sendText(response, 405, 'Use POST or DELETE.');
-
-      // No name means the shared separator. A name means one headline image.
-      const nameParam = String(url.searchParams.get('name') || '').trim().toLowerCase();
-      if (nameParam && !/^[a-z0-9-]{1,40}$/.test(nameParam)) {
-        return sendJson(response, 400, { error: 'The image name can hold only a-z, 0-9 and -.' });
-      }
-      const name = nameParam || 'sep';
 
       const type = String(request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
       const ext = SEPARATOR_IMAGE_TYPES[type];
@@ -863,17 +867,17 @@ const server = http.createServer(async (request, response) => {
 
       fs.mkdirSync(SEPARATOR_IMAGE_DIR, { recursive: true });
       for (const old of fs.readdirSync(SEPARATOR_IMAGE_DIR)) {
-        if (old.startsWith(`${name}.`)) fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, old), { force: true });
+        if (old.startsWith(`${prefix}.`)) fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, old), { force: true });
       }
-      fs.writeFileSync(path.join(SEPARATOR_IMAGE_DIR, `${name}.${ext}`), body);
+      fs.writeFileSync(path.join(SEPARATOR_IMAGE_DIR, `${prefix}.${ext}`), body);
 
-      const separatorImage = `/separator/${name}.${ext}?v=${Date.now()}`;
-      if (!nameParam) {
-        saveConfig({ ...current, separatorImage });
-        lastRefresh = Date.now();
-      }
+      const image = `/separator/${prefix}.${ext}?v=${Date.now()}`;
+      const saved = { ...current, [key]: image };
+      saveConfig(saved);
+      deleteUnusedSeparatorFiles(saved);
+      lastRefresh = Date.now();
       notifyClients();
-      return sendJson(response, 200, { separatorImage });
+      return sendJson(response, 200, { [key]: image });
     }
 
     if (url.pathname === '/api/open-folder') {

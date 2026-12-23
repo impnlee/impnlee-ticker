@@ -59,10 +59,11 @@ A fresh clone has no `config.json`. On the first start the server copies `config
 - `feeds` (name, URL, number of items)
 - `markets` - stock market headlines after the feeds. `enabled` turns the source on. `provider` is `yahoo` or `custom`. `symbols` is a list of `{ "symbol": "^GSPC", "name": "S&P 500" }`; the name is optional. Yahoo Finance needs no key, but its quote service is unofficial and can change. For `custom`, set `customUrl` with `{symbol}` and `{key}`, and `customFormat` with `{name}`, `{symbol}` and JSON field paths such as `{data.price}`. `apiKey` is optional.
 - `weather` - weather headlines after the stock market headlines. `enabled` turns the source on. `provider` is `weatherapi`, `open-meteo` or `custom`. `mode` is `realtime` or `forecast`. `forecastDays` is 1–3. `units` is `metric` or `imperial`. `locations` is a list of `{ "query": "London", "name": "London" }`; `query` can be a city name or latitude and longitude such as `51.51,-0.13`, and the name is optional. WeatherAPI.com needs an `apiKey`; the free plan gives 100,000 calls a month and a 3-day forecast. Open-Meteo needs no key; credit Open-Meteo.com (CC BY 4.0). For `custom`, set `customUrl` with `{location}` and `{key}`, and `customFormat` with `{name}`, `{location}` and JSON field paths.
-- `manualHeadlines` and `manualSource`. A manual headline can have its own image: `{ "title": "Text", "image": "/separator/headline-xxx.png" }`. Plain text still works.
+- `manualHeadlines` and `manualSource`. A manual headline is `{ "title": "Text" }`. Plain text still works.
 - `style` (`ticker` or `list`)
 - `separator`
-- `separatorImage` - the image that replaces the separator text
+- `separatorImage` - the shared image that replaces the separator text
+- `manualSeparatorImage`, `marketsSeparatorImage`, `weatherSeparatorImage` - optional separator images for manual headlines, stock market headlines and weather headlines. Each group uses `separatorImage` when its own image is empty. RSS feed headlines use `separatorImage`.
 - `fontColor` and `separatorColor` - colors on the ticker page
 - `fontSize` and `separatorSize` - text sizes in px
 - `separatorGap` - space in px on each side of the separator, 0–200. The default is 32.
@@ -75,7 +76,7 @@ An API key stays in `config.json`. It never goes to the ticker page, the control
 
 Stock market and weather items use the same cache fallback as feeds. If a source fails, the ticker shows its last good items. Data from Open-Meteo needs credit as stated above.
 
-All headlines use the same separator settings, including stock market and weather headlines. Only manual headlines can have their own image after the headline.
+All headlines use the same separator text, gap, color and size. Only the separator image can differ by group.
 
 ## Release
 

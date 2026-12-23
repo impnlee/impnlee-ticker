@@ -23,11 +23,11 @@ function escapeAttr(text) {
   return escapeHtml(text).replace(/"/g, '&quot;');
 }
 
-// A headline can carry its own image. Without one, the shared separator is used.
-function buildMarkup(items, separator, separatorImage) {
+// Each group uses its own separator image when set. All groups fall back to the shared image.
+function buildMarkup(items, separator, separatorImage, groupSeparatorImages) {
   return items
     .map((item) => {
-      const image = item.separatorImage || separatorImage;
+      const image = (item.group && groupSeparatorImages[item.group]) || separatorImage;
       const divider = image
         ? `<img class="sep-img" src="${escapeAttr(image)}" alt="" />`
         : `<span class="sep">${escapeHtml(separator)}</span>`;
@@ -79,12 +79,18 @@ function render(data) {
   const separator = separatorOverride !== null ? separatorOverride : data.separator || ' • ';
   // ?sep= in the URL asks for text, so it wins over the saved image.
   const separatorImage = separatorOverride !== null ? '' : data.separatorImage || '';
+  const groupSeparatorImages = separatorOverride !== null ? {} : {
+    manual: data.manualSeparatorImage || '',
+    markets: data.marketsSeparatorImage || '',
+    weather: data.weatherSeparatorImage || '',
+  };
   const style = styleOverride || (data.style === 'list' ? 'list' : 'ticker');
   document.body.dataset.style = style;
   const nextSignature = JSON.stringify([
-    items.map((item) => [item.title, item.separatorImage || '']),
+    items.map((item) => [item.title, item.group || '']),
     separator,
     separatorImage,
+    groupSeparatorImages,
     style,
     look,
   ]);
@@ -99,7 +105,7 @@ function render(data) {
   if (nextSignature === signature) return;
   signature = nextSignature;
 
-  const markup = buildMarkup(items, separator, separatorImage);
+  const markup = buildMarkup(items, separator, separatorImage, groupSeparatorImages);
   itemsEl.innerHTML = markup;
   cloneEl.innerHTML = markup;
   requestAnimationFrame(layout);

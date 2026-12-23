@@ -147,7 +147,7 @@
           <h2>Manual headlines</h2>
           <button class="ghost" id="add-headline" type="button">Add headline</button>
         </div>
-        <p class="hint">These come first, before the feed items. Add an image after any headline with the Image button.</p>
+        <p class="hint">These come first, before the feed items. They use the manual headline separator image when one is set.</p>
         <div class="rows" id="headlines"></div>
       </section>
 
@@ -167,6 +167,31 @@
           <img class="sep-image-preview" id="separator-image-preview" alt="Separator image" />
           <button class="ghost" id="remove-separator-image" type="button">Remove image</button>
         </div>
+        <label class="field sep-image-field">
+          <span>Manual headline separator image (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
+          <input id="manual-separator-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+        </label>
+        <div class="sep-image-row" id="manual-separator-image-row" hidden>
+          <img class="sep-image-preview" id="manual-separator-image-preview" alt="Manual headline separator image" />
+          <button class="ghost" id="remove-manual-separator-image" type="button">Remove image</button>
+        </div>
+        <label class="field sep-image-field">
+          <span>Stock market separator image (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
+          <input id="markets-separator-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+        </label>
+        <div class="sep-image-row" id="markets-separator-image-row" hidden>
+          <img class="sep-image-preview" id="markets-separator-image-preview" alt="Stock market separator image" />
+          <button class="ghost" id="remove-markets-separator-image" type="button">Remove image</button>
+        </div>
+        <label class="field sep-image-field">
+          <span>Weather separator image (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
+          <input id="weather-separator-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+        </label>
+        <div class="sep-image-row" id="weather-separator-image-row" hidden>
+          <img class="sep-image-preview" id="weather-separator-image-preview" alt="Weather separator image" />
+          <button class="ghost" id="remove-weather-separator-image" type="button">Remove image</button>
+        </div>
+        <p class="hint small-note">Each group uses its own separator image when one is set. When it is empty, the group uses the shared separator image.</p>
         <p class="preview" id="preview"></p>
       </section>
 

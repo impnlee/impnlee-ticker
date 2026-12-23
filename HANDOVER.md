@@ -55,10 +55,14 @@ the console alone. The lines also go to `out/server.log` under the autostart.
 - `port`, `host` – where the server listens. The default port is 8789.
 - `style` – `ticker` or `list`.
 - `separator` – text between headlines, up to 12 characters.
-- `separatorImage` – a PNG, JPEG, GIF, WebP or SVG that replaces the
-  separator text on the ticker page. The control page writes the file to
+- `separatorImage` – the shared PNG, JPEG, GIF, WebP or SVG that replaces
+  the separator text on the ticker page. The control page writes the file to
   `public/separator/` and saves the path in `config.json`. An empty value
   means the text separator is used.
+- `manualSeparatorImage`, `marketsSeparatorImage`, `weatherSeparatorImage` –
+  optional separator images for manual headlines, stock market headlines and
+  weather headlines. Each uses `separatorImage` when empty. RSS feed items
+  use only `separatorImage`.
 - `fontColor`, `separatorColor` – colors on the ticker page. Only a full
   `#rrggbb` value is kept; anything else gets the default.
 - `fontSize`, `separatorSize` – text sizes in px, 10–120 and 8–120.
@@ -112,22 +116,32 @@ it on the next save.
 
 - Manual headlines come first. The ticker page shows no source labels;
   `manualSource` only goes to the JSON and CSV files.
-- In `config.json`, `manualHeadlines` holds `{ title, image }` objects. An
-  empty `image` uses the shared separator. A plain string is still accepted
-  and becomes `{ title, image: "" }` on the next save. The control page
-  uploads a headline image as `public/separator/headline-<id>.<ext>` (route
-  `POST /api/separator-image?name=<id>`), and the ticker shows it after that
-  headline.
+- In `config.json`, `manualHeadlines` holds `{ title }` objects. A plain
+  string is still accepted. Older `image` fields are dropped on the next
+  save. `lib/headlines.js` sets `group: "manual"` on each manual item, and
+  `server.js` sets `group: "markets"` or `group: "weather"` on source items.
+  RSS feed items have no group. The ticker and preview use the group to pick
+  the separator image.
 - Uploaded images never go into git: `public/separator/` is in `.gitignore`.
-- Image files are removed when they are no longer used:
-  `DELETE /api/separator-image?image=/separator/x.png` deletes one file, the
-  control page calls it when you remove an image or delete a headline, and
-  every save runs `deleteUnusedSeparatorFiles()` to clear the rest.
+- The control page uploads the shared image as `public/separator/sep.<ext>`
+  (`POST /api/separator-image`), the manual image as
+  `public/separator/manual-sep.<ext>` (`?kind=manual`), the stock market image
+  as `public/separator/markets-sep.<ext>` (`?kind=markets`), and the weather
+  image as `public/separator/weather-sep.<ext>` (`?kind=weather`). An upload
+  saves the matching config value at once.
+- Image files are removed when they are replaced or removed. `DELETE` on
+  `/api/separator-image` with no kind, or with `?kind=manual`, `markets` or
+  `weather`, clears the matching config value and deletes its `sep.*`,
+  `manual-sep.*`, `markets-sep.*` or `weather-sep.*` files. Every upload,
+  image removal and save runs `deleteUnusedSeparatorFiles()` to clear old files
+  such as `headline-*`.
 - Headline order: manual headlines first, then feeds, then stock market, then
   weather.
-- All headlines use the same `separator`, `separatorImage`, `separatorGap`,
-  `separatorColor` and `separatorSize` settings. Stock market and weather items
-  have no own image; only manual headlines can carry one.
+- All headlines use the same `separator`, `separatorGap`, `separatorColor`
+  and `separatorSize` settings. Manual headlines use `manualSeparatorImage`,
+  stock market items use `marketsSeparatorImage`, and weather items use
+  `weatherSeparatorImage`. Each falls back to `separatorImage` when empty.
+  RSS feed items use only `separatorImage`.
 - A feed that fails shows its saved items from `out/cache.json`. A market or
   weather source does the same. `cache.json` holds `feeds` and `sources`.
 - The cache and output files are written when the list has at least one
