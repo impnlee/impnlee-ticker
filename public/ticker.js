@@ -38,11 +38,13 @@ function buildMarkup(items, separator, separatorImage) {
 
 // Colors, text sizes and the background come from the control page.
 function applyLook(data) {
+  const gap = Number(data.separatorGap);
   const look = {
     fontColor: data.fontColor || '#f4f6fb',
     separatorColor: data.separatorColor || '#ff4d4d',
     fontSize: Number(data.fontSize) || 26,
     separatorSize: Number(data.separatorSize) || 26,
+    separatorGap: Number.isFinite(gap) && gap >= 0 ? gap : 32,
     transparentBackground: data.transparentBackground === true,
   };
 
@@ -51,6 +53,7 @@ function applyLook(data) {
   root.style.setProperty('--sep', look.separatorColor);
   root.style.setProperty('--item-size', `${look.fontSize}px`);
   root.style.setProperty('--sep-size', `${look.separatorSize}px`);
+  root.style.setProperty('--sep-gap', `${look.separatorGap}px`);
   document.body.classList.toggle('transparent', look.transparentBackground);
 
   return look;

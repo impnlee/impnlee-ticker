@@ -61,6 +61,8 @@ the console alone. The lines also go to `out/server.log` under the autostart.
 - `fontColor`, `separatorColor` – colors on the ticker page. Only a full
   `#rrggbb` value is kept; anything else gets the default.
 - `fontSize`, `separatorSize` – text sizes in px, 10–120 and 8–120.
+- `separatorGap` – space in px on each side of the separator, 0–200. The
+  default is 32. The ticker page shows it as the CSS variable `--sep-gap`.
 - `transparentBackground` – `true` clears the bar background, the top and
   bottom lines and the red left bar. Use it in OBS.
 - `csvByteOrderMark` – `true` puts a byte-order mark (BOM) at the start of

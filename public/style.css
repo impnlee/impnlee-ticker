@@ -7,6 +7,7 @@
   --duration: 30s;
   --item-size: 26px;
   --sep-size: 26px;
+  --sep-gap: 32px;
 }
 
 * {
@@ -86,7 +87,7 @@ body.scroll .ticker {
   flex: 0 0 auto;
   font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   padding: 0 22px;
-  gap: 0.6em;
+  gap: var(--sep-gap);
   white-space: nowrap;
   font-size: var(--item-size);
   line-height: 1.2;

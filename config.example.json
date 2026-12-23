@@ -8,6 +8,7 @@
   "separatorColor": "#ff4d4d",
   "fontSize": 32,
   "separatorSize": 32,
+  "separatorGap": 32,
   "transparentBackground": false,
   "csvByteOrderMark": false,
   "maxItems": 20,
