@@ -270,6 +270,7 @@ function normaliseConfig(input, current) {
     separatorColor: cleanColor(input.separatorColor, '#ff4d4d'),
     fontSize: clampInt(input.fontSize, 10, 120, 26),
     separatorSize: clampInt(input.separatorSize, 8, 120, 26),
+    separatorGap: clampInt(input.separatorGap, 0, 200, 32),
     transparentBackground: input.transparentBackground === true,
     csvByteOrderMark: input.csvByteOrderMark === true,
     maxItems: clampInt(input.maxItems, 1, 50, 12),
@@ -521,6 +522,7 @@ function pageSettings() {
     separatorColor: cleanColor(config.separatorColor, '#ff4d4d'),
     fontSize: clampInt(config.fontSize, 10, 120, 26),
     separatorSize: clampInt(config.separatorSize, 8, 120, 26),
+    separatorGap: clampInt(config.separatorGap, 0, 200, 32),
     transparentBackground: config.transparentBackground === true,
   };
 }
