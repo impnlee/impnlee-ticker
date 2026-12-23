@@ -4,8 +4,9 @@ Read this first when you open the project on another computer or in a new chat.
 
 ## What it is
 
-A small Node.js server that turns RSS feeds and manual headlines into a text
-ticker for OBS, CasparCG and vMix. No dependencies. Node 18 or newer.
+A small Node.js server that turns RSS feeds, manual headlines, stock market
+quotes and weather into a text ticker for OBS, CasparCG and vMix. No
+dependencies. Node 18 or newer.
 
 ## Start it
 
@@ -69,7 +70,15 @@ the console alone. The lines also go to `out/server.log` under the autostart.
   `ticker.csv`, so Excel shows letters such as `é` and `ü`. The default is
   `false`, because some tools read the mark as part of the first title.
 - `maxItems`, `refreshSeconds`, `manualSource`, `manualHeadlines`, `feeds`.
+- `markets` – stock market headlines. `enabled`, `provider` (`yahoo` or `custom`), `symbols` (`{ symbol, name }`), `apiKey`, `customUrl`, `customFormat`.
+- `weather` – weather headlines. `enabled`, `provider` (`weatherapi`, `open-meteo` or `custom`), `mode` (`realtime` or `forecast`), `forecastDays` (1–3), `units` (`metric` or `imperial`), `apiKey`, `locations` (`{ query, name }`), `customUrl`, `customFormat`.
 - `outputDir` – folder for the four output files. Default `out`.
+
+API keys stay in `config.json`. `redactSource()` removes `apiKey` and adds
+`apiKeySet`; `publicConfig()` uses it for markets and weather. A blank key field keeps the saved key.
+`clearApiKey: true` removes it. A custom URL uses `{key}`, and the server
+replaces the key with `{key}` if it finds the key inside a URL or format.
+`cache.json` stores only items, never keys.
 
 `host` is kept by the settings check and cannot be changed from the page. An
 older `config.json` may still hold `accessKey`. The server ignores it and drops
@@ -84,9 +93,19 @@ it on the next save.
 - `lib/feed.js` – fetch and parse RSS and Atom. No dependencies.
 - `lib/headlines.js` – `collectHeadlines(config)`, returns manual lines and one
   report per feed.
+- `lib/http.js` – `fetchJson()` with a 15-second timeout. Error text leaves out
+  the request URL, so an API key in a query string does not reach a page or a log.
+- `lib/template.js` – `fillUrl()` and `fillFormat()` for custom source URLs
+  (`{symbol}`, `{location}`, `{key}`) and JSON field paths.
+- `lib/markets.js` – `collectMarkets(markets)` for Yahoo Finance and custom
+  JSON. One failed symbol does not stop the others.
+- `lib/weather.js` – `collectWeather(weather)` for WeatherAPI.com, Open-Meteo
+  and custom JSON. Open-Meteo names are turned into coordinates with its
+  geocoding service. One failed location does not stop the others.
 - `public/` – the ticker page and the control page. No build step.
-  `public/style.css` reads the colors and sizes as CSS variables
-  (`--text`, `--sep`, `--item-size`, `--sep-size`), set by `ticker.js`.
+  `public/style.css` reads the colors, sizes and separator space as CSS
+  variables (`--text`, `--sep`, `--item-size`, `--sep-size`, `--sep-gap`),
+  set by `ticker.js`.
   The `transparent` class on `body` removes the background.
 
 ## Behaviour to keep
@@ -104,8 +123,18 @@ it on the next save.
   `DELETE /api/separator-image?image=/separator/x.png` deletes one file, the
   control page calls it when you remove an image or delete a headline, and
   every save runs `deleteUnusedSeparatorFiles()` to clear the rest.
-- A feed that fails shows its saved items from `out/cache.json`.
-- The cache is written only when a feed answers, or when no feeds are set.
+- Headline order: manual headlines first, then feeds, then stock market, then
+  weather.
+- All headlines use the same `separator`, `separatorImage`, `separatorGap`,
+  `separatorColor` and `separatorSize` settings. Stock market and weather items
+  have no own image; only manual headlines can carry one.
+- A feed that fails shows its saved items from `out/cache.json`. A market or
+  weather source does the same. `cache.json` holds `feeds` and `sources`.
+- The cache and output files are written when the list has at least one
+  headline. A source that fails keeps its saved items in the cache.
+- `payload()` has `feeds` (one report per feed) and `sources` (one report per
+  market or weather source). Reports hold counts and error text only, never URLs
+  with keys.
 - Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
 - The settings are open. The server has no password.
 

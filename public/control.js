@@ -2,6 +2,38 @@
 
 const feedList = document.getElementById('feeds');
 const headlineList = document.getElementById('headlines');
+const symbolList = document.getElementById('symbols');
+const locationList = document.getElementById('locations');
+const marketsEnabledInput = document.getElementById('markets-enabled');
+const marketsProviderInput = document.getElementById('markets-provider');
+const marketsKeyField = document.getElementById('markets-key-field');
+const marketsKeyInput = document.getElementById('markets-api-key');
+const marketsKeyStatus = document.getElementById('markets-key-status');
+const marketsClearKeyField = document.getElementById('markets-clear-key-field');
+const marketsClearKeyInput = document.getElementById('markets-clear-key');
+const marketsProviderHint = document.getElementById('markets-provider-hint');
+const marketsCustomFields = document.getElementById('markets-custom-fields');
+const marketsCustomUrlInput = document.getElementById('markets-custom-url');
+const marketsCustomFormatInput = document.getElementById('markets-custom-format');
+const marketsStateEl = document.getElementById('markets-state');
+const weatherEnabledInput = document.getElementById('weather-enabled');
+const weatherProviderInput = document.getElementById('weather-provider');
+const weatherProviderHint = document.getElementById('weather-provider-hint');
+const weatherModeField = document.getElementById('weather-mode-field');
+const weatherModeInput = document.getElementById('weather-mode');
+const weatherDaysField = document.getElementById('weather-days-field');
+const weatherDaysInput = document.getElementById('weather-days');
+const weatherUnitsField = document.getElementById('weather-units-field');
+const weatherUnitsInput = document.getElementById('weather-units');
+const weatherKeyField = document.getElementById('weather-key-field');
+const weatherKeyInput = document.getElementById('weather-api-key');
+const weatherKeyStatus = document.getElementById('weather-key-status');
+const weatherClearKeyField = document.getElementById('weather-clear-key-field');
+const weatherClearKeyInput = document.getElementById('weather-clear-key');
+const weatherCustomFields = document.getElementById('weather-custom-fields');
+const weatherCustomUrlInput = document.getElementById('weather-custom-url');
+const weatherCustomFormatInput = document.getElementById('weather-custom-format');
+const weatherStateEl = document.getElementById('weather-state');
 const separatorInput = document.getElementById('separator');
 const separatorImageInput = document.getElementById('separator-image');
 const separatorImageRow = document.getElementById('separator-image-row');
@@ -37,6 +69,8 @@ const PRESETS = [
 
 let liveItems = [];
 let lastReports = [];
+let marketsKeySaved = false;
+let weatherKeySaved = false;
 let selectedStyle = 'ticker';
 let separatorImage = '';
 let messageTimer = 0;
@@ -109,26 +143,34 @@ function feedStateText(report) {
   return parts.join(' · ');
 }
 
+function showStateLine(line, report) {
+  if (!report) {
+    line.hidden = true;
+    line.textContent = '';
+    line.className = 'feed-state';
+    line.title = '';
+    return;
+  }
+
+  line.hidden = false;
+  line.textContent = feedStateText(report);
+  line.className = `feed-state ${report.ok ? 'ok' : report.savedCount > 0 ? 'warn' : 'bad'}`;
+  line.title = report.savedAt ? `Saved list from ${new Date(report.savedAt).toLocaleString()}` : '';
+}
+
 function renderFeedStates(reports) {
   lastReports = Array.isArray(reports) ? reports : [];
 
   for (const block of feedList.querySelectorAll('.feed-block')) {
     const url = block.querySelector('.feed-url').value.trim();
-    const report = lastReports.find((entry) => entry.url === url);
-    const line = block.querySelector('.feed-state');
-
-    if (!report) {
-      line.hidden = true;
-      line.textContent = '';
-      line.className = 'feed-state';
-      continue;
-    }
-
-    line.hidden = false;
-    line.textContent = feedStateText(report);
-    line.className = `feed-state ${report.ok ? 'ok' : report.savedCount > 0 ? 'warn' : 'bad'}`;
-    line.title = report.savedAt ? `Saved list from ${new Date(report.savedAt).toLocaleString()}` : '';
+    showStateLine(block.querySelector('.feed-state'), lastReports.find((entry) => entry.url === url));
   }
+}
+
+function renderSourceStates(reports) {
+  const list = Array.isArray(reports) ? reports : [];
+  showStateLine(marketsStateEl, list.find((entry) => entry.key === 'markets'));
+  showStateLine(weatherStateEl, list.find((entry) => entry.key === 'weather'));
 }
 
 function showHeadlineImage(row) {
@@ -196,6 +238,38 @@ function headlineRow(entry) {
   return row;
 }
 
+function symbolRow(entry) {
+  const symbol = entry || {};
+  const row = makeRow(`
+    <div class="row symbol">
+      <input class="symbol-name" placeholder="Label (optional)" spellcheck="false" />
+      <input class="symbol-code" placeholder="^GSPC" spellcheck="false" />
+      <button class="remove" type="button" aria-label="Remove symbol">×</button>
+    </div>
+  `);
+
+  row.querySelector('.symbol-name').value = symbol.name || '';
+  row.querySelector('.symbol-code').value = symbol.symbol || '';
+  row.querySelector('.remove').addEventListener('click', () => row.remove());
+  return row;
+}
+
+function locationRow(entry) {
+  const location = typeof entry === 'string' ? { query: entry } : entry || {};
+  const row = makeRow(`
+    <div class="row location">
+      <input class="location-name" placeholder="Label (optional)" spellcheck="false" />
+      <input class="location-query" placeholder="London or 51.51,-0.13" spellcheck="false" />
+      <button class="remove" type="button" aria-label="Remove location">×</button>
+    </div>
+  `);
+
+  row.querySelector('.location-name').value = location.name || '';
+  row.querySelector('.location-query').value = location.query || '';
+  row.querySelector('.remove').addEventListener('click', () => row.remove());
+  return row;
+}
+
 function initStyles() {
   for (const button of stylesEl.querySelectorAll('button')) {
     button.addEventListener('click', () => {
@@ -246,6 +320,41 @@ function renderSeparatorImage(url) {
   separatorImage = typeof url === 'string' ? url : '';
   separatorImageRow.hidden = !separatorImage;
   separatorImagePreview.src = separatorImage;
+}
+
+function updateMarketFields() {
+  const custom = marketsProviderInput.value === 'custom';
+  marketsCustomFields.hidden = !custom;
+  marketsKeyField.hidden = !custom;
+  marketsProviderHint.textContent = custom
+    ? 'Use the URL template and headline format below. The server sends the API key for you.'
+    : 'Yahoo Finance is free and needs no key. Its quote service is unofficial and can change.';
+  marketsClearKeyField.hidden = !marketsKeySaved;
+  marketsKeyStatus.textContent = marketsKeySaved
+    ? 'A key is saved. Type a new key to replace it, or leave the field empty.'
+    : 'No key saved.';
+}
+
+function updateWeatherFields() {
+  const provider = weatherProviderInput.value;
+  const custom = provider === 'custom';
+  weatherCustomFields.hidden = !custom;
+  weatherModeField.hidden = custom;
+  weatherUnitsField.hidden = custom;
+  weatherDaysField.hidden = custom || weatherModeInput.value !== 'forecast';
+  weatherKeyField.hidden = !(provider === 'weatherapi' || custom);
+  weatherClearKeyField.hidden = !weatherKeySaved;
+  weatherKeyStatus.textContent = weatherKeySaved
+    ? 'A key is saved. Type a new key to replace it, or leave the field empty.'
+    : 'No key saved.';
+
+  if (provider === 'weatherapi') {
+    weatherProviderHint.textContent = 'WeatherAPI.com needs a free API key. Realtime uses current conditions. Forecast adds up to 3 days on the free plan.';
+  } else if (provider === 'open-meteo') {
+    weatherProviderHint.textContent = 'Open-Meteo needs no key. Data from Open-Meteo.com (CC BY 4.0).';
+  } else {
+    weatherProviderHint.textContent = 'Use the URL template and headline format below. The server sends the API key for you.';
+  }
 }
 
 function updatePreview() {
@@ -379,6 +488,37 @@ function collect() {
     csvByteOrderMark: csvBomInput.checked,
     maxItems: Number(maxItemsInput.value) || 12,
     refreshSeconds: Number(refreshInput.value) || 120,
+    markets: {
+      enabled: marketsEnabledInput.checked,
+      provider: marketsProviderInput.value,
+      symbols: [...symbolList.querySelectorAll('.row.symbol')]
+        .map((row) => ({
+          name: row.querySelector('.symbol-name').value.trim(),
+          symbol: row.querySelector('.symbol-code').value.trim(),
+        }))
+        .filter((entry) => entry.symbol),
+      apiKey: marketsKeyInput.value.trim(),
+      clearApiKey: marketsClearKeyInput.checked,
+      customUrl: marketsCustomUrlInput.value.trim(),
+      customFormat: marketsCustomFormatInput.value,
+    },
+    weather: {
+      enabled: weatherEnabledInput.checked,
+      provider: weatherProviderInput.value,
+      mode: weatherModeInput.value,
+      forecastDays: clampSize(weatherDaysInput.value, 1, 3, 1),
+      units: weatherUnitsInput.value,
+      locations: [...locationList.querySelectorAll('.row.location')]
+        .map((row) => ({
+          name: row.querySelector('.location-name').value.trim(),
+          query: row.querySelector('.location-query').value.trim(),
+        }))
+        .filter((entry) => entry.query),
+      apiKey: weatherKeyInput.value.trim(),
+      clearApiKey: weatherClearKeyInput.checked,
+      customUrl: weatherCustomUrlInput.value.trim(),
+      customFormat: weatherCustomFormatInput.value,
+    },
   };
 }
 
@@ -388,6 +528,14 @@ async function save() {
   const badIndex = body.feeds.findIndex((feed) => feed.url && !/^https?:\/\//i.test(feed.url));
   if (badIndex !== -1) {
     setMessage(`Feed ${badIndex + 1} needs a URL that starts with http:// or https://`, true);
+    return;
+  }
+  if (body.markets.provider === 'custom' && body.markets.customUrl && !/^https?:\/\//i.test(body.markets.customUrl)) {
+    setMessage('The stock market custom URL must start with http:// or https://', true);
+    return;
+  }
+  if (body.weather.provider === 'custom' && body.weather.customUrl && !/^https?:\/\//i.test(body.weather.customUrl)) {
+    setMessage('The weather custom URL must start with http:// or https://', true);
     return;
   }
 
@@ -415,7 +563,9 @@ async function save() {
     liveItems = data.state.items || [];
     setStatus(data.state);
     renderFeedStates(data.state.feeds);
+    renderSourceStates(data.state.sources);
     renderFiles(data.state.paths);
+    updatePreview();
     dirty = false;
     setMessage(`Saved. ${liveItems.length} headlines.`);
   } catch (error) {
@@ -508,6 +658,7 @@ async function refreshNow() {
     liveItems = state.items || [];
     setStatus(state);
     renderFeedStates(state.feeds);
+    renderSourceStates(state.sources);
     renderFiles(state.paths);
     updatePreview();
     setMessage(`Refreshed. ${liveItems.length} headlines.`);
@@ -550,6 +701,35 @@ function fill(config) {
 
   Object.assign(look, lookFromConfig(config));
   showLookInputs();
+
+  const markets = config.markets || {};
+  marketsEnabledInput.checked = markets.enabled === true;
+  marketsProviderInput.value = markets.provider === 'custom' ? 'custom' : 'yahoo';
+  marketsKeyInput.value = '';
+  marketsClearKeyInput.checked = false;
+  marketsKeySaved = markets.apiKeySet === true;
+  marketsCustomUrlInput.value = markets.customUrl || '';
+  marketsCustomFormatInput.value = markets.customFormat || '';
+  symbolList.innerHTML = '';
+  for (const symbol of markets.symbols || []) symbolList.append(symbolRow(symbol));
+  if (!symbolList.children.length) symbolList.append(symbolRow({}));
+
+  const weather = config.weather || {};
+  weatherEnabledInput.checked = weather.enabled === true;
+  weatherProviderInput.value = ['weatherapi', 'open-meteo', 'custom'].includes(weather.provider) ? weather.provider : 'weatherapi';
+  weatherModeInput.value = weather.mode === 'forecast' ? 'forecast' : 'realtime';
+  weatherDaysInput.value = clampSize(weather.forecastDays, 1, 3, 1);
+  weatherUnitsInput.value = weather.units === 'imperial' ? 'imperial' : 'metric';
+  weatherKeyInput.value = '';
+  weatherClearKeyInput.checked = false;
+  weatherKeySaved = weather.apiKeySet === true;
+  weatherCustomUrlInput.value = weather.customUrl || '';
+  weatherCustomFormatInput.value = weather.customFormat || '';
+  locationList.innerHTML = '';
+  for (const location of weather.locations || []) locationList.append(locationRow(location));
+  if (!locationList.children.length) locationList.append(locationRow({}));
+  updateMarketFields();
+  updateWeatherFields();
 
   maxItemsInput.value = config.maxItems || 12;
   refreshInput.value = config.refreshSeconds || 120;
@@ -620,6 +800,50 @@ function applySavedSettings(config) {
 
   Object.assign(look, lookFromConfig(config));
   showLookInputs();
+
+  const markets = config.markets || {};
+  const symbolEntries = Array.isArray(markets.symbols) ? markets.symbols : [];
+  const symbolRows = [...symbolList.querySelectorAll('.row.symbol')].filter(
+    (row) => row.querySelector('.symbol-name').value.trim() || row.querySelector('.symbol-code').value.trim(),
+  );
+  symbolRows.forEach((row, index) => {
+    const entry = symbolEntries[index];
+    if (!entry) return;
+    setSavedValue(row.querySelector('.symbol-name'), entry.name || '');
+    setSavedValue(row.querySelector('.symbol-code'), entry.symbol || '');
+  });
+  marketsEnabledInput.checked = markets.enabled === true;
+  marketsProviderInput.value = markets.provider === 'custom' ? 'custom' : 'yahoo';
+  setSavedValue(marketsCustomUrlInput, markets.customUrl || '');
+  setSavedValue(marketsCustomFormatInput, markets.customFormat || '');
+  marketsKeyInput.value = '';
+  marketsClearKeyInput.checked = false;
+  marketsKeySaved = markets.apiKeySet === true;
+
+  const weather = config.weather || {};
+  const locationEntries = Array.isArray(weather.locations) ? weather.locations : [];
+  const locationRows = [...locationList.querySelectorAll('.row.location')].filter(
+    (row) => row.querySelector('.location-name').value.trim() || row.querySelector('.location-query').value.trim(),
+  );
+  locationRows.forEach((row, index) => {
+    const entry = locationEntries[index];
+    if (!entry) return;
+    setSavedValue(row.querySelector('.location-name'), entry.name || '');
+    setSavedValue(row.querySelector('.location-query'), entry.query || '');
+  });
+  weatherEnabledInput.checked = weather.enabled === true;
+  weatherProviderInput.value = ['weatherapi', 'open-meteo', 'custom'].includes(weather.provider) ? weather.provider : 'weatherapi';
+  weatherModeInput.value = weather.mode === 'forecast' ? 'forecast' : 'realtime';
+  setSavedValue(weatherDaysInput, clampSize(weather.forecastDays, 1, 3, 1));
+  weatherUnitsInput.value = weather.units === 'imperial' ? 'imperial' : 'metric';
+  setSavedValue(weatherCustomUrlInput, weather.customUrl || '');
+  setSavedValue(weatherCustomFormatInput, weather.customFormat || '');
+  weatherKeyInput.value = '';
+  weatherClearKeyInput.checked = false;
+  weatherKeySaved = weather.apiKeySet === true;
+  updateMarketFields();
+  updateWeatherFields();
+
   setSavedValue(maxItemsInput, config.maxItems || 12);
   setSavedValue(refreshInput, config.refreshSeconds || 120);
   csvBomInput.checked = config.csvByteOrderMark === true;
@@ -651,6 +875,26 @@ function settingsSignature(config) {
     const source = typeof entry === 'string' ? { title: entry } : entry || {};
     return [text(source.title).replace(/\s+/g, ' ').trim(), text(source.image)];
   };
+  const symbol = (entry) => {
+    const source = typeof entry === 'string' ? { symbol: entry } : entry || {};
+    return [text(source.name).trim(), text(source.symbol).trim()];
+  };
+  const location = (entry) => {
+    const source = typeof entry === 'string' ? { query: entry } : entry || {};
+    return [text(source.name).trim(), text(source.query).trim()];
+  };
+  const markets = config.markets || {};
+  const weather = config.weather || {};
+  const marketsKeySet = markets.clearApiKey !== true && (
+    markets.apiKeySet === true ||
+    (markets.apiKeySet === undefined && marketsKeySaved) ||
+    text(markets.apiKey).trim() !== ''
+  );
+  const weatherKeySet = weather.clearApiKey !== true && (
+    weather.apiKeySet === true ||
+    (weather.apiKeySet === undefined && weatherKeySaved) ||
+    text(weather.apiKey).trim() !== ''
+  );
 
   return JSON.stringify([
     (config.feeds || []).map(feed).filter(([name, url]) => name || url),
@@ -667,6 +911,21 @@ function settingsSignature(config) {
     config.csvByteOrderMark === true,
     number(config.maxItems),
     number(config.refreshSeconds),
+    markets.enabled === true,
+    text(markets.provider) || 'yahoo',
+    (markets.symbols || []).map(symbol).filter(([name, code]) => code),
+    text(markets.customUrl).trim(),
+    text(markets.customFormat),
+    marketsKeySet,
+    weather.enabled === true,
+    text(weather.provider) || 'weatherapi',
+    weather.mode === 'forecast' ? 'forecast' : 'realtime',
+    number(weather.forecastDays) || 1,
+    text(weather.units) === 'imperial' ? 'imperial' : 'metric',
+    (weather.locations || []).map(location).filter(([name, query]) => query),
+    text(weather.customUrl).trim(),
+    text(weather.customFormat),
+    weatherKeySet,
   ]);
 }
 
@@ -722,7 +981,9 @@ async function syncSettings() {
 
     setStatus(state);
     renderFeedStates(state.feeds);
+    renderSourceStates(state.sources);
     renderFiles(state.paths);
+    updatePreview();
   } catch {
     // Keep the old values. The next change tries again.
   } finally {
@@ -751,6 +1012,7 @@ async function start() {
     fill(config);
     setStatus(state);
     renderFeedStates(state.feeds);
+    renderSourceStates(state.sources);
     renderFiles(state.paths);
   } catch (error) {
     setMessage(`Cannot read the settings: ${error.message}`, true);
@@ -790,6 +1052,11 @@ document.getElementById('add-feed').addEventListener('click', () => {
 document.getElementById('add-headline').addEventListener('click', () => {
   headlineList.append(headlineRow(''));
 });
+document.getElementById('add-symbol').addEventListener('click', () => symbolList.append(symbolRow({})));
+document.getElementById('add-location').addEventListener('click', () => locationList.append(locationRow({})));
+marketsProviderInput.addEventListener('change', updateMarketFields);
+weatherProviderInput.addEventListener('change', updateWeatherFields);
+weatherModeInput.addEventListener('change', updateWeatherFields);
 document.getElementById('save').addEventListener('click', save);
 document.getElementById('refresh').addEventListener('click', refreshNow);
 document.getElementById('open-folder').addEventListener('click', async () => {

@@ -239,7 +239,8 @@ h2 + .hint {
   color: var(--red);
 }
 
-input {
+input,
+select {
   width: 100%;
   padding: 9px 11px;
   background: var(--panel-soft);
@@ -250,7 +251,8 @@ input {
   font-size: 14px;
 }
 
-input:focus {
+input:focus,
+select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.18);
@@ -392,7 +394,7 @@ button.remove:hover {
   gap: 6px;
 }
 
-.field span {
+.field > span {
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.06em;
@@ -513,7 +515,51 @@ button.remove:hover {
   color: #ffb3b3;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+.check.first-check {
+  margin: 0 0 14px;
+}
+
+.check.small-check {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.field small.hint {
+  margin: 0;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.custom-fields {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 12px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.row.symbol,
+.row.location {
+  grid-template-columns: 170px minmax(0, 1fr) 36px;
+}
+
 @media (max-width: 720px) {
+  .row.symbol,
+  .row.location {
+    grid-template-columns: minmax(0, 1fr) 36px;
+  }
+
+  .row.symbol .symbol-name,
+  .row.location .location-name {
+    grid-column: 1 / -1;
+  }
+
   .row.feed {
     grid-template-columns: minmax(0, 1fr) 72px 36px;
   }

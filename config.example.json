@@ -16,5 +16,24 @@
   "manualSource": "Studio",
   "manualHeadlines": [],
   "feeds": [],
+  "markets": {
+    "enabled": false,
+    "provider": "yahoo",
+    "symbols": [],
+    "apiKey": "",
+    "customUrl": "",
+    "customFormat": ""
+  },
+  "weather": {
+    "enabled": false,
+    "provider": "weatherapi",
+    "mode": "realtime",
+    "forecastDays": 1,
+    "units": "metric",
+    "apiKey": "",
+    "locations": [],
+    "customUrl": "",
+    "customFormat": ""
+  },
   "outputDir": "out"
 }

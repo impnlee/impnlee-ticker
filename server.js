@@ -6,6 +6,8 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const os = require('node:os');
 const { collectHeadlines } = require('./lib/headlines');
+const { collectMarkets } = require('./lib/markets');
+const { collectWeather } = require('./lib/weather');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -67,11 +69,12 @@ const SEPARATOR_IMAGE_TYPES = {
 const SEPARATOR_IMAGE_DIR = path.join(PUBLIC_DIR, 'separator');
 const SEPARATOR_FILE_NAME = /^[a-z0-9-]+\.(png|jpe?g|gif|webp|svg)$/i;
 
-let state = { items: [], generatedAt: null, error: null, separator: ' • ', feedReports: [] };
+let state = { items: [], generatedAt: null, error: null, separator: ' • ', feedReports: [], sourceReports: [] };
 // The port and address the server really got. They differ from config.json after a fallback.
 let activePort = 0;
 let boundAddress = '';
 let refreshing = null;
+let hasRefreshed = false;
 let lastRefresh = 0;
 // The ticker pages that listen on /api/events.
 const listeners = new Set();
@@ -158,16 +161,19 @@ function loadCache(config) {
     const feeds = Array.isArray(parsed.feeds)
       ? parsed.feeds.filter((feed) => feed && feed.url && Array.isArray(feed.items))
       : [];
-    if (items.length === 0 && feeds.length === 0) return null;
-    return { items, feeds, generatedAt: parsed.generatedAt || null };
+    const sources = Array.isArray(parsed.sources)
+      ? parsed.sources.filter((source) => source && source.key && Array.isArray(source.items))
+      : [];
+    if (items.length === 0 && feeds.length === 0 && sources.length === 0) return null;
+    return { items, feeds, sources, generatedAt: parsed.generatedAt || null };
   } catch {
     return null;
   }
 }
 
-function writeCache(config, feeds) {
+function writeCache(config, feeds, sources) {
   const file = outputPaths(config).cache;
-  const body = { generatedAt: state.generatedAt, items: state.items, feeds };
+  const body = { generatedAt: state.generatedAt, items: state.items, feeds, sources };
   fs.writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`, 'utf8');
 }
 
@@ -230,6 +236,95 @@ function cleanColor(value, fallback) {
   return /^#[0-9a-f]{6}$/i.test(text) ? text.toLowerCase() : fallback;
 }
 
+const MARKET_PROVIDERS = new Set(['yahoo', 'custom']);
+const WEATHER_PROVIDERS = new Set(['weatherapi', 'open-meteo', 'custom']);
+
+// A typed key replaces the saved key. A blank field keeps it, unless clear is set.
+function cleanApiKey(typed, saved, clear) {
+  if (clear === true) return '';
+  const text = typeof typed === 'string' ? typed.trim().slice(0, 300) : '';
+  if (text) return text;
+  return typeof saved === 'string' ? saved : '';
+}
+
+// Keep a key out of URL and format templates that a page can read.
+function hideKeyInText(text, key) {
+  if (!text || !key) return text;
+  return String(text).split(String(key)).join('{key}');
+}
+
+// The key and custom fields shared by the stock market and weather sources.
+function cleanCustomSource(source, saved, label) {
+  const apiKey = cleanApiKey(source.apiKey, saved.apiKey, source.clearApiKey === true);
+  const customUrl = typeof source.customUrl === 'string' ? source.customUrl.trim().slice(0, 500) : '';
+  if (customUrl && !/^https?:\/\//i.test(customUrl)) {
+    throw new Error(`${label} custom URL must start with http:// or https://.`);
+  }
+  return {
+    apiKey,
+    customUrl: hideKeyInText(customUrl, apiKey),
+    customFormat: hideKeyInText(
+      typeof source.customFormat === 'string' ? source.customFormat.slice(0, 200) : '',
+      apiKey,
+    ),
+  };
+}
+
+function normaliseMarkets(input, current) {
+  const source = input && typeof input === 'object' ? input : {};
+  const saved = current && typeof current === 'object' ? current : {};
+  const provider = MARKET_PROVIDERS.has(source.provider) ? source.provider : 'yahoo';
+  const symbols = [];
+
+  for (const entry of Array.isArray(source.symbols) ? source.symbols : []) {
+    const item = typeof entry === 'string' ? { symbol: entry } : entry || {};
+    const symbol = String(item.symbol || '').trim().slice(0, 40);
+    const name = String(item.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!symbol) continue;
+    symbols.push({ symbol, name });
+  }
+
+  const { apiKey, customUrl, customFormat } = cleanCustomSource(source, saved, 'Stock market');
+
+  return {
+    enabled: source.enabled === true,
+    provider,
+    symbols: symbols.slice(0, 20),
+    apiKey,
+    customUrl,
+    customFormat,
+  };
+}
+
+function normaliseWeather(input, current) {
+  const source = input && typeof input === 'object' ? input : {};
+  const saved = current && typeof current === 'object' ? current : {};
+  const provider = WEATHER_PROVIDERS.has(source.provider) ? source.provider : 'weatherapi';
+  const locations = [];
+
+  for (const entry of Array.isArray(source.locations) ? source.locations : []) {
+    const item = typeof entry === 'string' ? { query: entry } : entry || {};
+    const query = String(item.query || '').trim().slice(0, 80);
+    const name = String(item.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!query) continue;
+    locations.push({ name, query });
+  }
+
+  const { apiKey, customUrl, customFormat } = cleanCustomSource(source, saved, 'Weather');
+
+  return {
+    enabled: source.enabled === true,
+    provider,
+    mode: source.mode === 'forecast' ? 'forecast' : 'realtime',
+    forecastDays: clampInt(source.forecastDays, 1, 3, 1),
+    units: source.units === 'imperial' ? 'imperial' : 'metric',
+    apiKey,
+    locations: locations.slice(0, 20),
+    customUrl,
+    customFormat,
+  };
+}
+
 // Check the settings from the control page, then keep only the fields we know.
 function normaliseConfig(input, current) {
   if (!input || typeof input !== 'object') throw new Error('The settings are empty.');
@@ -278,6 +373,8 @@ function normaliseConfig(input, current) {
     manualSource: current.manualSource || 'Studio',
     manualHeadlines,
     feeds: cleanFeeds,
+    markets: normaliseMarkets(input.markets, current.markets),
+    weather: normaliseWeather(input.weather, current.weather),
     outputDir: current.outputDir || 'out',
   };
 }
@@ -344,12 +441,19 @@ async function refresh() {
       const limit = Number(config.maxItems) > 0 ? Number(config.maxItems) : 12;
       const cached = loadCache(config);
       const savedFeeds = (cached && cached.feeds) || [];
-      const { manual, feeds } = await collectHeadlines(config);
+      const savedSources = (cached && cached.sources) || [];
+      const [{ manual, feeds }, marketResult, weatherResult] = await Promise.all([
+        collectHeadlines(config),
+        collectMarkets(config.markets),
+        collectWeather(config.weather),
+      ]);
 
       const seen = new Set();
       const items = [];
       const reports = [];
       const cacheFeeds = [];
+      const sourceReports = [];
+      const cacheSources = [];
 
       const add = (list) => {
         for (const item of list) {
@@ -390,36 +494,72 @@ async function refresh() {
         });
       }
 
+      // Add one market or weather source. On a failed fetch, use its saved items.
+      const addSource = (result, key, name) => {
+        if (!result.enabled) return;
+        const saved = savedSources.find((entry) => entry.key === key) || null;
+        const fresh = result.items.length > 0;
+        const fallback = !fresh && Boolean(saved && Array.isArray(saved.items) && saved.items.length > 0);
+        add(fresh ? result.items : fallback ? saved.items : []);
+
+        if (fresh) {
+          cacheSources.push({ key, items: result.items, generatedAt: new Date().toISOString() });
+        } else if (fallback) {
+          cacheSources.push({ key, items: saved.items, generatedAt: saved.generatedAt || null });
+        }
+
+        sourceReports.push({
+          key,
+          name,
+          ok: fresh && result.errors.length === 0,
+          count: fresh ? result.items.length : 0,
+          savedCount: fallback ? saved.items.length : 0,
+          savedAt: fallback ? saved.generatedAt || null : null,
+          error: result.errors.length > 0
+            ? result.errors.join('; ')
+            : fresh ? null : 'No items.',
+        });
+      };
+
+      addSource(marketResult, 'markets', 'Stock market');
+      addSource(weatherResult, 'weather', 'Weather');
+
       const failedFeeds = reports.filter((report) => !report.ok).length;
-      const savedTotal = reports.reduce((sum, report) => sum + report.savedCount, 0);
+      const failedSources = sourceReports.filter((report) => !report.ok).length;
+      const failedTotal = failedFeeds + failedSources;
+      const sourceTotal = feeds.length + sourceReports.length;
+      const savedTotal = reports.reduce((sum, report) => sum + report.savedCount, 0) +
+        sourceReports.reduce((sum, report) => sum + report.savedCount, 0);
       const offlineNote = savedTotal > 0 ? 'Showing the last good headlines.' : 'Showing the manual headlines only.';
-      const error = failedFeeds === 0
+      const error = failedTotal === 0
         ? null
-        : failedFeeds === feeds.length
-          ? `All feeds failed. ${offlineNote}`
-          : `${failedFeeds} of ${feeds.length} feeds failed. ${offlineNote}`;
+        : failedTotal === sourceTotal
+          ? `All sources failed. ${offlineNote}`
+          : `${failedTotal} of ${sourceTotal} sources failed. ${offlineNote}`;
 
       if (items.length === 0) {
         state = {
           items: [],
           generatedAt: state.generatedAt,
-          error: feeds.length ? 'No headlines. Check the feed URLs and the manual list.' : null,
+          error: sourceTotal ? 'No headlines. Check the sources and the manual list.' : null,
           separator,
           feedReports: reports,
+          sourceReports,
         };
         console.error(`[ticker] ${state.error || 'No headlines.'}`);
       } else {
         state = {
           items: items.slice(0, limit),
-          generatedAt: failedFeeds === feeds.length && feeds.length > 0
+          generatedAt: failedTotal > 0 && failedTotal === sourceTotal
             ? (cached && cached.generatedAt) || state.generatedAt
             : new Date().toISOString(),
           error,
           separator,
           feedReports: reports,
+          sourceReports,
         };
         writeOutputs(config);
-        writeCache(config, cacheFeeds);
+        writeCache(config, cacheFeeds, cacheSources);
         console.log(`[ticker] ${state.items.length} headlines at ${state.generatedAt}${error ? ` (${error})` : ''}`);
       }
     } catch (error) {
@@ -433,6 +573,7 @@ async function refresh() {
   })().finally(() => {
     // Clear it here, outside the work itself. A bad settings file returns at once,
     // before the promise is stored, and an early clear would keep the old promise.
+    hasRefreshed = true;
     refreshing = null;
   });
 
@@ -451,6 +592,7 @@ function hydrate() {
       error: null,
       separator: typeof config.separator === 'string' ? config.separator : ' • ',
       feedReports: [],
+      sourceReports: [],
     };
     console.log(`[ticker] loaded ${cached.items.length} saved headlines from cache`);
   } catch {
@@ -489,9 +631,27 @@ function networkInfo(config) {
   return { port, configuredPort, links: links.concat(local) };
 }
 
+// Settings for a page. A saved API key never leaves the server.
+function redactSource(source) {
+  const input = source && typeof source === 'object' ? source : {};
+  const secret = typeof input.apiKey === 'string' ? input.apiKey : '';
+  const copy = { ...input };
+  delete copy.apiKey;
+  copy.apiKeySet = Boolean(secret);
+  if (secret) {
+    if (typeof copy.customUrl === 'string') copy.customUrl = hideKeyInText(copy.customUrl, secret);
+    if (typeof copy.customFormat === 'string') copy.customFormat = hideKeyInText(copy.customFormat, secret);
+  }
+  return copy;
+}
+
 // The settings for the page. An older config.json may still hold an access key.
 function publicConfig(config) {
-  const copy = { ...config };
+  const copy = {
+    ...config,
+    markets: redactSource(config.markets),
+    weather: redactSource(config.weather),
+  };
   delete copy.accessKey;
   return copy;
 }
@@ -536,6 +696,7 @@ function payload() {
     error: state.error,
     text: state.items.map((item) => item.title).join(state.separator),
     feeds: state.feedReports || [],
+    sources: state.sourceReports || [],
     items: state.items,
   };
 }
@@ -585,7 +746,9 @@ const server = http.createServer(async (request, response) => {
 
   try {
     if (url.pathname === '/api/headlines') {
-      if (!state.generatedAt) await refresh();
+      // Wait for the first result when there is no saved list yet. Do not
+      // refresh again for an empty list, or the notify wakes the pages in a loop.
+      if (!state.generatedAt && !hasRefreshed) await refresh();
       return sendJson(response, 200, payload());
     }
 
