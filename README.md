@@ -63,6 +63,7 @@ A fresh clone has no `config.json`. On the first start the server copies `config
 - `separatorImage` - the image that replaces the separator text
 - `fontColor` and `separatorColor` - colors on the ticker page
 - `fontSize` and `separatorSize` - text sizes in px
+- `separatorGap` - space in px on each side of the separator, 0–200. The default is 32.
 - `transparentBackground` - `true` clears the bar, borders and left bar, so OBS shows the video behind
 - `csvByteOrderMark` - `true` adds a byte-order mark to `ticker.csv`, so Excel shows letters such as é and ü. The default is `false`.
 - `maxItems` and `refreshSeconds`
