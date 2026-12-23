@@ -10,6 +10,7 @@ const fontColorInput = document.getElementById('font-color');
 const separatorColorInput = document.getElementById('separator-color');
 const fontSizeInput = document.getElementById('font-size');
 const separatorSizeInput = document.getElementById('separator-size');
+const separatorGapInput = document.getElementById('separator-gap');
 const transparentInput = document.getElementById('transparent-background');
 const csvBomInput = document.getElementById('csv-bom');
 const presetsEl = document.getElementById('presets');
@@ -55,6 +56,7 @@ const look = {
   separatorColor: '#ff4d4d',
   fontSize: 26,
   separatorSize: 26,
+  separatorGap: 32,
   transparentBackground: false,
 };
 
@@ -264,12 +266,14 @@ function updatePreview() {
     const titleSize = Math.min(look.fontSize, 20);
     const separatorSize = Math.min(look.separatorSize, 20);
     previewEl.style.fontSize = `${titleSize}px`;
+    // The ticker puts the same gap on both sides of the separator.
+    const gap = look.separatorGap;
 
     previewEl.innerHTML = items.map((item) => {
       const image = item.separatorImage || separatorImage;
       const divider = image
-        ? `<img class="preview-sep" src="${escapeHtml(image).replace(/"/g, '&quot;')}" alt="" />`
-        : `<span style="color:${look.separatorColor};font-size:${separatorSize}px">${escapeHtml(separator)}</span>`;
+        ? `<img class="preview-sep" style="margin:0 ${gap}px" src="${escapeHtml(image).replace(/"/g, '&quot;')}" alt="" />`
+        : `<span style="margin:0 ${gap}px;color:${look.separatorColor};font-size:${separatorSize}px">${escapeHtml(separator)}</span>`;
       return `<span style="color:${look.fontColor}">${escapeHtml(item.title)}</span>${divider}`;
     }).join('');
   }
@@ -370,6 +374,7 @@ function collect() {
     separatorColor: look.separatorColor,
     fontSize: look.fontSize,
     separatorSize: look.separatorSize,
+    separatorGap: look.separatorGap,
     transparentBackground: look.transparentBackground,
     csvByteOrderMark: csvBomInput.checked,
     maxItems: Number(maxItemsInput.value) || 12,
@@ -517,6 +522,7 @@ function lookFromConfig(config) {
     separatorColor: /^#[0-9a-f]{6}$/i.test(config.separatorColor || '') ? config.separatorColor : '#ff4d4d',
     fontSize: Number(config.fontSize) > 0 ? Number(config.fontSize) : 26,
     separatorSize: Number(config.separatorSize) > 0 ? Number(config.separatorSize) : 26,
+    separatorGap: clampSize(config.separatorGap, 0, 200, 32),
     transparentBackground: config.transparentBackground === true,
   };
 }
@@ -526,6 +532,7 @@ function showLookInputs() {
   separatorColorInput.value = look.separatorColor;
   fontSizeInput.value = look.fontSize;
   separatorSizeInput.value = look.separatorSize;
+  separatorGapInput.value = look.separatorGap;
   transparentInput.checked = look.transparentBackground;
 }
 
@@ -655,6 +662,7 @@ function settingsSignature(config) {
     text(config.separatorColor),
     number(config.fontSize),
     number(config.separatorSize),
+    number(config.separatorGap),
     config.transparentBackground === true,
     config.csvByteOrderMark === true,
     number(config.maxItems),
@@ -765,6 +773,10 @@ fontSizeInput.addEventListener('input', () => {
 });
 separatorSizeInput.addEventListener('input', () => {
   look.separatorSize = clampSize(separatorSizeInput.value, 8, 120, 26);
+  updatePreview();
+});
+separatorGapInput.addEventListener('input', () => {
+  look.separatorGap = clampSize(separatorGapInput.value, 0, 200, 32);
   updatePreview();
 });
 transparentInput.addEventListener('change', () => {
