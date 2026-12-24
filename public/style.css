@@ -123,7 +123,7 @@ body.scroll .ticker {
   object-fit: contain;
   vertical-align: middle;
   position: relative;
-  top: -0.02em;
+  top: -0.1em;
 }
 
 body:not(.scroll) .track {
