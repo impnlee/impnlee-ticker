@@ -8,6 +8,8 @@ const os = require('node:os');
 const { collectHeadlines } = require('./lib/headlines');
 const { collectMarkets } = require('./lib/markets');
 const { collectWeather } = require('./lib/weather');
+const { checkForUpdate, installUpdate, RELEASES_PAGE } = require('./lib/update');
+const VERSION = require('./package.json').version;
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -16,6 +18,10 @@ const CONFIG_PATH = path.join(ROOT, 'config.json');
 const EXAMPLE_CONFIG_PATH = path.join(ROOT, 'config.example.json');
 const LOG_PATH = path.join(ROOT, 'out', 'server.log');
 const LOG_MAX_BYTES = 5 * 1024 * 1024;
+// Keep an update check for 5 minutes, and check for updates every 6 hours.
+const UPDATE_CHECK_CACHE_MS = 5 * 60 * 1000;
+const AUTO_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const AUTO_UPDATE_START_DELAY_MS = 60 * 1000;
 
 // Add one line to out/server.log. Above 5 MB, keep the old file as server.log.old.
 function appendLog(line) {
@@ -378,6 +384,8 @@ function normaliseConfig(input, current) {
     csvByteOrderMark: input.csvByteOrderMark === true,
     maxItems: clampInt(input.maxItems, 1, 50, 12),
     refreshSeconds: clampInt(input.refreshSeconds, 15, 3600, 120),
+    // On unless the setting is false. Older configs have no field yet.
+    autoUpdate: input.autoUpdate !== false,
     manualSource: current.manualSource || 'Studio',
     manualHeadlines,
     feeds: cleanFeeds,
@@ -760,6 +768,12 @@ function isFile(file) {
 let restarting = false;
 const RESTART_CLOSE_TIMEOUT_MS = 5000;
 
+// The last update check, and the time it was made.
+let updateInfo = null;
+let updateCheckedAt = 0;
+let updateChecking = null;
+let updating = false;
+
 // Stop this process and start a new one. The new process starts only after the
 // old one closes its port. If the port does not close in time, no new process
 // starts and the log says so.
@@ -811,6 +825,81 @@ function restartServer() {
   server.close(startNew);
 }
 
+// Ask GitHub for the newest release. A good or bad answer stays for 5 minutes.
+async function getUpdateInfo(force) {
+  if (!force && updateInfo && Date.now() - updateCheckedAt < UPDATE_CHECK_CACHE_MS) return updateInfo;
+  if (updateChecking) return updateChecking;
+
+  updateChecking = (async () => {
+    try {
+      const info = await checkForUpdate(VERSION);
+      updateInfo = { ...info, error: null, updating };
+    } catch (error) {
+      updateInfo = {
+        currentVersion: VERSION,
+        latestVersion: null,
+        tag: null,
+        available: false,
+        url: RELEASES_PAGE,
+        checkedAt: new Date().toISOString(),
+        asset: null,
+        updating,
+        error: `Cannot check for a new version: ${String((error && error.message) || error)}`,
+      };
+    } finally {
+      updateCheckedAt = Date.now();
+      updateChecking = null;
+    }
+    return updateInfo;
+  })();
+
+  return updateChecking;
+}
+
+// Download and install the newest release over this folder. The caller restarts the server.
+async function runUpdate(reason) {
+  if (updating) throw new Error('An update is already in progress.');
+  updating = true;
+  try {
+    const info = await getUpdateInfo(true);
+    if (info.error) throw new Error(info.error);
+    if (!info.available) throw new Error(`The ticker is already up to date (v${VERSION}).`);
+    console.log(`[ticker] ${reason}: installing v${info.latestVersion}`);
+    const result = await installUpdate(ROOT, info);
+    console.log(`[ticker] installed v${info.latestVersion}: ${result.files} files copied. Restarting.`);
+    return info;
+  } finally {
+    updating = false;
+  }
+}
+
+// One auto update check. It installs a new version only when autoUpdate is on.
+async function autoUpdateTick() {
+  if (updating || restarting) return;
+  let config;
+  try {
+    config = loadConfig();
+  } catch {
+    return;
+  }
+  if (config.autoUpdate === false) return;
+
+  try {
+    const info = await getUpdateInfo(true);
+    if (info.error || !info.available || updating || restarting) return;
+    console.log(`[ticker] auto update: found v${info.latestVersion}. Current version is v${VERSION}.`);
+    await runUpdate('auto update');
+    restartServer();
+  } catch (error) {
+    console.error(`[ticker] auto update failed: ${String((error && error.message) || error)}`);
+  }
+}
+
+function scheduleAutoUpdate() {
+  setTimeout(autoUpdateTick, AUTO_UPDATE_START_DELAY_MS).unref();
+  setInterval(autoUpdateTick, AUTO_UPDATE_INTERVAL_MS).unref();
+}
+
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
 
@@ -826,6 +915,35 @@ const server = http.createServer(async (request, response) => {
       lastRefresh = Date.now();
       await refresh();
       return sendJson(response, 200, payload());
+    }
+
+    // The newest release on GitHub. force=1 skips the 5 minute cache.
+    if (url.pathname === '/api/update') {
+      if (request.method !== 'GET') return sendText(response, 405, 'Use GET.');
+      const force = url.searchParams.get('force') === '1';
+      const info = await getUpdateInfo(force);
+      return sendJson(response, 200, { ...info, updating });
+    }
+
+    // Install the newest release, then restart the server.
+    if (url.pathname === '/api/update/install') {
+      if (request.method !== 'POST') return sendText(response, 405, 'Use POST.');
+      let info;
+      try {
+        info = await runUpdate('update requested');
+      } catch (error) {
+        return sendJson(response, 400, { error: String((error && error.message) || error) });
+      }
+      // "close" keeps this connection from holding server.close().
+      response.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'close',
+        'access-control-allow-origin': '*',
+      });
+      response.end(JSON.stringify({ ok: true, version: info.latestVersion, bootId: BOOT_ID }));
+      setImmediate(restartServer);
+      return;
     }
 
     // Start a new server process with the same folder and environment.
@@ -1098,6 +1216,7 @@ function onListening() {
   lastRefresh = Date.now();
   refresh();
   schedule();
+  scheduleAutoUpdate();
 }
 
 function listenOn(portToUse) {

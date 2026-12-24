@@ -31,6 +31,8 @@ see the real address.
 | `/api/headlines` | JSON for the page and for other tools. |
 | `/api/events` | Server-sent events. The ticker page keeps this open and fetches when the server says the list changed. |
 | `/api/restart` | `POST` starts a new server process and stops the old one. |
+| `/api/update` | `GET` checks GitHub for the newest release. `?force=1` skips the 5 minute cache. |
+| `/api/update/install` | `POST` downloads and installs the newest release, then restarts the server. |
 | `/out/ticker.txt` | Plain text, one line, joined by the separator. |
 | `/out/ticker.json` | One object per headline. |
 | `/out/ticker.csv` | Table: title, source, link, published. |
@@ -75,7 +77,7 @@ the console alone. The lines also go to `out/server.log` under the autostart.
 - `csvByteOrderMark` – `true` puts a byte-order mark (BOM) at the start of
   `ticker.csv`, so Excel shows letters such as `é` and `ü`. The default is
   `false`, because some tools read the mark as part of the first title.
-- `maxItems`, `refreshSeconds`, `manualSource`, `manualHeadlines`, `feeds`.
+- `maxItems`, `refreshSeconds`, `autoUpdate`, `manualSource`, `manualHeadlines`, `feeds`. `autoUpdate` is on unless it is `false`; an older `config.json` with no field is on.
 - `markets` – stock market headlines. `enabled`, `provider` (`yahoo` or `custom`), `symbols` (`{ symbol, name }`), `apiKey`, `customUrl`, `customFormat`.
 - `weather` – weather headlines. `enabled`, `provider` (`weatherapi`, `open-meteo` or `custom`), `mode` (`realtime` or `forecast`), `forecastDays` (1–3), `units` (`metric` or `imperial`), `apiKey`, `locations` (`{ query, name }`), `customUrl`, `customFormat`.
 - `outputDir` – folder for the four output files. Default `out`.
@@ -108,6 +110,15 @@ it on the next save.
 - `lib/weather.js` – `collectWeather(weather)` for WeatherAPI.com, Open-Meteo
   and custom JSON. Open-Meteo names are turned into coordinates with its
   geocoding service. One failed location does not stop the others.
+- `lib/update.js` – update check and install. `checkForUpdate(version)` reads
+  `https://api.github.com/repos/impnlee/impnlee-ticker/releases/latest` and the
+  `ticker-v<tag>.zip` asset. `installUpdate(projectDir, release)` downloads the
+  zip to a temp folder, unpacks it with `tar.exe` or PowerShell on Windows, or
+  `unzip` then `tar` on other systems, and copies the files over the project.
+  It never copies `config.json`, `out/`, `dist/`, `node_modules/`,
+  `public/separator/`, `.git/` or `.freebuff/`. It checks that the `package.json`
+  in the zip has the release version before it copies anything.
+  `TICKER_RELEASES_URL` replaces the release API address, for local tests only.
 - `public/` – the ticker page and the control page. No build step.
   `public/style.css` reads the colors, sizes and separator space as CSS
   variables (`--text`, `--sep`, `--item-size`, `--sep-size`, `--sep-gap`),
@@ -160,6 +171,10 @@ it on the next save.
   with keys.
 - Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
 - `POST /api/restart` starts a new `server.js` with the same folder and environment, on the same port. It starts the new process only after the old one closes its port. If the old process does not close its port and connections within 5 seconds, no new process starts, the log says so, and the old process exits with code 1. The new process does not fall back to another port: if that port is in use, it logs `restart failed` and exits with code 1. The control page has a Restart ticker button. It waits for `/api/address` to return a new `bootId`, so an old server that still answers does not look like a restart. Under autostart, the new process keeps `TICKER_LOG`, so it still writes `out/server.log`.
+- Update: `VERSION` comes from `package.json` `version`. `GET /api/update` keeps its answer (good or bad) for 5 minutes; `force=1` checks again. `POST /api/update/install` returns `{ ok, version, bootId }` with `connection: close`, then calls `restartServer()`. If the install fails, it returns 400 with `{ error }` and changes nothing.
+- Auto update: `scheduleAutoUpdate()` runs `autoUpdateTick()` 1 minute after start and then every 6 hours. It skips when `autoUpdate` is `false`, when an update or a restart is in progress, or when no new version with a zip is there. On a new version it runs `runUpdate()`, then `restartServer()`. Failures go to the log as `auto update failed`.
+- The release workflow `.github/workflows/release-zip.yml` fails when the pushed tag is not `v` plus `package.json` `version`. Change `package.json` first, then tag.
+- Update check and auto update use the public GitHub API, 60 requests an hour per address without a token. The 5 minute cache and the 6 hour timer stay well below that.
 - The settings are open. The server has no password.
 
 ## Known limits

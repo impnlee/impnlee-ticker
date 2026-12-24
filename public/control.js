@@ -52,6 +52,12 @@ const refreshInput = document.getElementById('refresh-seconds');
 const previewEl = document.getElementById('preview');
 const statusEl = document.getElementById('status');
 const messageEl = document.getElementById('message');
+const autoUpdateInput = document.getElementById('auto-update');
+const currentVersionEl = document.getElementById('current-version');
+const updateStateEl = document.getElementById('update-state');
+const updateErrorEl = document.getElementById('update-error');
+const checkUpdateButton = document.getElementById('check-update');
+const installUpdateButton = document.getElementById('install-update');
 
 const PRESETS = [
   { label: '•', value: ' • ' },
@@ -470,6 +476,7 @@ function collect() {
     csvByteOrderMark: csvBomInput.checked,
     maxItems: Number(maxItemsInput.value) || 12,
     refreshSeconds: Number(refreshInput.value) || 120,
+    autoUpdate: autoUpdateInput.checked,
     markets: {
       enabled: marketsEnabledInput.checked,
       provider: marketsProviderInput.value,
@@ -657,6 +664,99 @@ async function restartTicker() {
   setMessage('The ticker server did not start again. Check out/server.log.', true);
 }
 
+function renderUpdate(info) {
+  if (!info) return;
+  if (info.currentVersion) currentVersionEl.textContent = `v${info.currentVersion}`;
+  updateErrorEl.hidden = !info.error;
+  updateErrorEl.textContent = info.error || '';
+  installUpdateButton.hidden = !(info.available && !info.updating);
+
+  if (info.error) {
+    updateStateEl.textContent = 'Cannot check for a new version.';
+  } else if (info.updating) {
+    updateStateEl.textContent = `Installing v${info.latestVersion || ''}…`;
+  } else if (info.available) {
+    updateStateEl.textContent = `New version v${info.latestVersion} is available.`;
+  } else {
+    updateStateEl.textContent = 'The ticker has the newest version.';
+  }
+}
+
+async function checkForUpdate(force) {
+  checkUpdateButton.disabled = true;
+  if (force) updateStateEl.textContent = 'Checking…';
+  try {
+    const response = await fetch(`/api/update${force ? '?force=1' : ''}`, { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The server said no.');
+    renderUpdate(data);
+    if (force) {
+      const text = data.error
+        ? data.error
+        : data.available
+          ? `New version v${data.latestVersion} is available.`
+          : `The ticker is up to date (v${data.currentVersion}).`;
+      setMessage(text, Boolean(data.error));
+    }
+  } catch (error) {
+    updateStateEl.textContent = 'Cannot check for a new version.';
+    updateErrorEl.hidden = false;
+    updateErrorEl.textContent = error.message;
+    if (force) setMessage(`Cannot check for a new version: ${error.message}`, true);
+  } finally {
+    checkUpdateButton.disabled = false;
+  }
+}
+
+async function installUpdate() {
+  checkUpdateButton.disabled = true;
+  installUpdateButton.disabled = true;
+  setMessage('Downloading the update…');
+
+  let result;
+  try {
+    const response = await fetch('/api/update/install', { method: 'POST', cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The server said no.');
+    result = data;
+  } catch (error) {
+    checkUpdateButton.disabled = false;
+    installUpdateButton.disabled = false;
+    setMessage(`Could not update the ticker: ${error.message}`, true);
+    return;
+  }
+
+  updateStateEl.textContent = `Installed v${result.version}. Restarting…`;
+  setMessage('Installed the update. Restarting the ticker server…');
+
+  // Wait for the new server process. The old one answers with the same boot id.
+  const oldBootId = result.bootId || '';
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 1000 : 500));
+    try {
+      const response = await fetch('/api/address', { cache: 'no-store' });
+      if (!response.ok) continue;
+      const info = await response.json();
+      if (oldBootId && info.bootId && info.bootId !== oldBootId) {
+        // Load the control page from the new server.
+        try {
+          sessionStorage.setItem('tickerUpdateMessage', `Updated to v${result.version}.`);
+        } catch {
+          // Session storage can be off.
+        }
+        location.reload();
+        return;
+      }
+    } catch {
+      // The server is down between the two processes.
+    }
+  }
+
+  checkUpdateButton.disabled = false;
+  installUpdateButton.disabled = false;
+  setMessage('The ticker server did not start again after the update. Check out/server.log.', true);
+}
+
 async function refreshNow() {
   setMessage('Refreshing…');
   try {
@@ -740,6 +840,7 @@ function fill(config) {
 
   maxItemsInput.value = config.maxItems || 12;
   refreshInput.value = config.refreshSeconds || 120;
+  autoUpdateInput.checked = config.autoUpdate !== false;
   csvBomInput.checked = config.csvByteOrderMark === true;
   updatePresetState();
   updatePreview();
@@ -851,6 +952,7 @@ function applySavedSettings(config) {
 
   setSavedValue(maxItemsInput, config.maxItems || 12);
   setSavedValue(refreshInput, config.refreshSeconds || 120);
+  autoUpdateInput.checked = config.autoUpdate !== false;
   csvBomInput.checked = config.csvByteOrderMark === true;
 
   updatePresetState();
@@ -918,6 +1020,7 @@ function settingsSignature(config) {
     config.csvByteOrderMark === true,
     number(config.maxItems),
     number(config.refreshSeconds),
+    config.autoUpdate !== false,
     markets.enabled === true,
     text(markets.provider) || 'yahoo',
     (markets.symbols || []).map(symbol).filter(([name, code]) => code),
@@ -1008,6 +1111,15 @@ async function start() {
   initStyles();
   loadAddress();
   try {
+    const saved = sessionStorage.getItem('tickerUpdateMessage');
+    if (saved) {
+      sessionStorage.removeItem('tickerUpdateMessage');
+      setMessage(saved);
+    }
+  } catch {
+    // Session storage can be off.
+  }
+  try {
     const [configResponse, stateResponse] = await Promise.all([
       fetch('/api/config', { cache: 'no-store' }),
       fetch('/api/headlines', { cache: 'no-store' }),
@@ -1024,6 +1136,7 @@ async function start() {
   } catch (error) {
     setMessage(`Cannot read the settings: ${error.message}`, true);
   }
+  checkForUpdate(false);
 }
 
 separatorInput.addEventListener('input', updatePreview);
@@ -1069,6 +1182,8 @@ weatherModeInput.addEventListener('change', updateWeatherFields);
 document.getElementById('save').addEventListener('click', save);
 document.getElementById('refresh').addEventListener('click', refreshNow);
 document.getElementById('restart').addEventListener('click', restartTicker);
+checkUpdateButton.addEventListener('click', () => checkForUpdate(true));
+installUpdateButton.addEventListener('click', installUpdate);
 document.getElementById('open-folder').addEventListener('click', async () => {
   try {
     const response = await fetch('/api/open-folder', { method: 'POST' });

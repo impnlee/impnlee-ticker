@@ -253,6 +253,21 @@
       </section>
 
       <section class="card">
+        <div class="card-head">
+          <h2>Update</h2>
+          <button class="ghost" id="check-update" type="button">Check for update</button>
+        </div>
+        <p class="hint">Current version: <strong id="current-version">…</strong>. <span id="update-state">Checking for updates…</span></p>
+        <p class="hint small-note" id="update-error" hidden></p>
+        <label class="check">
+          <input id="auto-update" type="checkbox" checked />
+          <span>Update automatically</span>
+        </label>
+        <p class="hint small-note">The server checks GitHub for a new release 1 minute after start, then every 6 hours. When a new version is found, it installs it and restarts the server. Your settings, output files and separator images are kept. Save the page after you change this box.</p>
+        <button class="primary update-button" id="install-update" type="button" hidden>Update now</button>
+      </section>
+
+      <section class="card">
         <h2>Settings</h2>
         <div class="grid">
           <label class="field">

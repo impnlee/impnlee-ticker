@@ -441,6 +441,10 @@ button.remove:hover {
   text-overflow: ellipsis;
 }
 
+.update-button {
+  margin-top: 14px;
+}
+
 .message {
   position: fixed;
   left: 50%;

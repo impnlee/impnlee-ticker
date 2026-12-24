@@ -83,6 +83,18 @@ Stock market and weather items use the same cache fallback as feeds. If a source
 
 All headlines use the same separator text, gap, color and size. Only the separator image can differ by group.
 
+## Update
+
+The control page has an Update card. It shows the version of the server.
+
+- **Check for update** asks GitHub for the newest release and says if a new version is there.
+- **Update now** appears when a new version is there. It downloads the release zip, copies the files over the project folder and restarts the server. The page then loads again.
+- **Update automatically** is on by default. The server checks for a new release 1 minute after start, then every 6 hours. When one is found, it installs it and restarts. Clear the box and press Save to turn this off.
+
+An update keeps `config.json`, `out/` and `public/separator/`. It needs a connection to GitHub. If the check or the update fails, the server logs the reason in `out/server.log` (under autostart).
+
+The server version is `version` in `package.json`. The release tag must match it, for example version `1.7.0` and tag `v1.7.0`.
+
 ## Release
 
-Push a tag, for example `git push origin v1.4.0`. The workflow `.github/workflows/release-zip.yml` then makes `ticker-v1.4.0.zip` and attaches it to the release. If the release does not exist yet, the workflow makes it.
+Change `version` in `package.json` to the new version. Push a tag with the same version, for example `git push origin v1.7.0`. The workflow `.github/workflows/release-zip.yml` stops if the tag and `package.json` differ. Then it makes `ticker-v1.7.0.zip` and attaches it to the release. If the release does not exist yet, the workflow makes it.

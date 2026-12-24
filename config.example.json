@@ -16,6 +16,7 @@
   "csvByteOrderMark": false,
   "maxItems": 20,
   "refreshSeconds": 120,
+  "autoUpdate": true,
   "manualSource": "Studio",
   "manualHeadlines": [],
   "feeds": [],
