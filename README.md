@@ -6,6 +6,8 @@ News ticker for OBS, CasparCG and vMix. It shows manual headlines, RSS feeds, st
 
 Double-click `start-ticker.cmd`, or run `node server.js`.
 
+To stop the server, double-click `stop-ticker.cmd`. It finds the ticker server by the port it listens on (the port in `config.json`, then 8789 and 5678) and stops it. If the server uses another free port, stop it in Task Manager.
+
 The server uses port 8789. If that port is busy, it uses port 5678. If both are busy, it uses any free port. The log tells you the port it used.
 
 - Ticker page: `http://127.0.0.1:8789/`
@@ -25,6 +27,7 @@ The Windows Firewall must open port 8789, and port 5678 as well. Add an inbound 
 ## Start at logon
 
 - `install-autostart.cmd` makes the task `Ticker server`. It starts the ticker at logon with no window and writes `out/server.log`.
+- `stop-ticker.cmd` stops the running server, also when the task started it. The task stays installed, so the server starts again at the next logon. Run `uninstall-autostart.cmd` to remove the task.
 - `check-autostart.cmd` says if the task points at a file that exists. Run it after you move the folder.
 - `uninstall-autostart.cmd` removes the task.
 

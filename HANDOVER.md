@@ -12,6 +12,7 @@ dependencies. Node 18 or newer.
 
 - Windows: double-click `start-ticker.cmd`.
 - Any system: `node server.js`.
+- Windows, stop the running server: double-click `stop-ticker.cmd`. It reads the port from `config.json`, then tries 8789 and 5678. On each port it finds the `node.exe` process that listens and runs `server.js`, and stops it. A running server on another free port is not found.
 
 Then open `http://127.0.0.1:8789/control`.
 
