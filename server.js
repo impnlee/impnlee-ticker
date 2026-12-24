@@ -3,7 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const os = require('node:os');
 const { collectHeadlines } = require('./lib/headlines');
 const { collectMarkets } = require('./lib/markets');
@@ -86,6 +86,8 @@ let hasRefreshed = false;
 let lastRefresh = 0;
 // The ticker pages that listen on /api/events.
 const listeners = new Set();
+// A new value on each start. The control page uses it to see that a restart worked.
+const BOOT_ID = `${Date.now().toString(36)}-${process.pid}`;
 
 // Write one line to a page. A closed page leaves the list here and then.
 function writeEvent(response, line) {
@@ -637,7 +639,7 @@ function networkInfo(config) {
   const links = boundAddress && boundAddress !== '127.0.0.1'
     ? lanAddresses().map((address) => `http://${address}:${port}/control`)
     : [];
-  return { port, configuredPort, links: links.concat(local) };
+  return { port, configuredPort, links: links.concat(local), bootId: BOOT_ID };
 }
 
 // Settings for a page. A saved API key never leaves the server.
@@ -755,6 +757,60 @@ function isFile(file) {
   }
 }
 
+let restarting = false;
+const RESTART_CLOSE_TIMEOUT_MS = 5000;
+
+// Stop this process and start a new one. The new process starts only after the
+// old one closes its port. If the port does not close in time, no new process
+// starts and the log says so.
+function restartServer() {
+  if (restarting) return;
+  restarting = true;
+  console.log(`[ticker] restart requested on port ${activePort}`);
+
+  let done = false;
+  const timer = setTimeout(() => {
+    if (done) return;
+    done = true;
+    console.error(`[ticker] restart failed: the server did not close its port and connections in ${RESTART_CLOSE_TIMEOUT_MS / 1000} seconds. No new server was started. Start the ticker again.`);
+    process.exit(1);
+  }, RESTART_CLOSE_TIMEOUT_MS);
+
+  const startNew = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    console.log('[ticker] old server closed its port. Starting a new server process.');
+    const child = spawn(process.execPath, [__filename], {
+      cwd: ROOT,
+      // Use the port the old server had, also after a fallback port.
+      env: { ...process.env, TICKER_RESTART: '1', ...(activePort ? { PORT: String(activePort) } : {}) },
+      detached: true,
+      stdio: 'inherit',
+    });
+    child.once('error', (error) => {
+      console.error(`[ticker] could not start the new server: ${error.message}`);
+      process.exit(1);
+    });
+    child.once('spawn', () => {
+      child.unref();
+      process.exit(0);
+    });
+  };
+
+  // End the open event streams, so server.close() can free the port at once.
+  for (const response of listeners) {
+    try {
+      response.end();
+    } catch {
+      // The page has gone away.
+    }
+  }
+  listeners.clear();
+  if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+  server.close(startNew);
+}
+
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
 
@@ -770,6 +826,21 @@ const server = http.createServer(async (request, response) => {
       lastRefresh = Date.now();
       await refresh();
       return sendJson(response, 200, payload());
+    }
+
+    // Start a new server process with the same folder and environment.
+    if (url.pathname === '/api/restart') {
+      if (request.method !== 'POST') return sendText(response, 405, 'Use POST.');
+      // "close" keeps this connection from holding server.close().
+      response.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'close',
+        'access-control-allow-origin': '*',
+      });
+      response.end(JSON.stringify({ ok: true, bootId: BOOT_ID }));
+      setImmediate(restartServer);
+      return;
     }
 
     // The port and links stay open, so a fresh page can show them.
@@ -1056,6 +1127,12 @@ async function startServer() {
     } catch (err) {
       if (err.code !== 'EADDRINUSE') {
         console.error(`[ticker] cannot start on port ${portToUse}: ${err.message}`);
+        process.exitCode = 1;
+        return;
+      }
+      // A restart must use the same port. Do not fall back to another one.
+      if (process.env.TICKER_RESTART) {
+        console.error(`[ticker] restart failed: port ${portToUse} is in use by another program. No new server was started.`);
         process.exitCode = 1;
         return;
       }

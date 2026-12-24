@@ -620,6 +620,43 @@ async function removeSeparatorImage(kind) {
   }
 }
 
+async function restartTicker() {
+  const button = document.getElementById('restart');
+  button.disabled = true;
+  setMessage('Restarting the ticker server…');
+  let oldBootId = '';
+  try {
+    const response = await fetch('/api/restart', { method: 'POST', cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The server said no.');
+    oldBootId = data.bootId || '';
+  } catch (error) {
+    button.disabled = false;
+    setMessage(`Could not restart the ticker server: ${error.message}`, true);
+    return;
+  }
+
+  // Wait for a new server process. The old one answers with the same boot id.
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 1000 : 500));
+    try {
+      const response = await fetch('/api/address', { cache: 'no-store' });
+      if (!response.ok) continue;
+      const info = await response.json();
+      if (oldBootId && info.bootId && info.bootId !== oldBootId) {
+        button.disabled = false;
+        setMessage('Ticker server restarted.');
+        return;
+      }
+    } catch {
+      // The server is down between the two processes.
+    }
+  }
+
+  button.disabled = false;
+  setMessage('The ticker server did not start again. Check out/server.log.', true);
+}
+
 async function refreshNow() {
   setMessage('Refreshing…');
   try {
@@ -1031,6 +1068,7 @@ weatherProviderInput.addEventListener('change', updateWeatherFields);
 weatherModeInput.addEventListener('change', updateWeatherFields);
 document.getElementById('save').addEventListener('click', save);
 document.getElementById('refresh').addEventListener('click', refreshNow);
+document.getElementById('restart').addEventListener('click', restartTicker);
 document.getElementById('open-folder').addEventListener('click', async () => {
   try {
     const response = await fetch('/api/open-folder', { method: 'POST' });

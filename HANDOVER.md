@@ -29,6 +29,7 @@ see the real address.
 | `/control` | Settings, feeds, manual headlines, output files. |
 | `/api/headlines` | JSON for the page and for other tools. |
 | `/api/events` | Server-sent events. The ticker page keeps this open and fetches when the server says the list changed. |
+| `/api/restart` | `POST` starts a new server process and stops the old one. |
 | `/out/ticker.txt` | Plain text, one line, joined by the separator. |
 | `/out/ticker.json` | One object per headline. |
 | `/out/ticker.csv` | Table: title, source, link, published. |
@@ -157,6 +158,7 @@ it on the next save.
   market or weather source). Reports hold counts and error text only, never URLs
   with keys.
 - Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
+- `POST /api/restart` starts a new `server.js` with the same folder and environment, on the same port. It starts the new process only after the old one closes its port. If the old process does not close its port and connections within 5 seconds, no new process starts, the log says so, and the old process exits with code 1. The new process does not fall back to another port: if that port is in use, it logs `restart failed` and exits with code 1. The control page has a Restart ticker button. It waits for `/api/address` to return a new `bootId`, so an old server that still answers does not look like a restart. Under autostart, the new process keeps `TICKER_LOG`, so it still writes `out/server.log`.
 - The settings are open. The server has no password.
 
 ## Known limits

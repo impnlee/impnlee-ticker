@@ -41,6 +41,8 @@ These files are in `out/` and are made for the vision mixers:
 
 The control page shows the full path of each file and has an Open button.
 
+The control page has a Restart ticker button. It starts the server again with the same settings. Use it after you update the files.
+
 The ticker page updates at once when you save or press Refresh now. It also checks again every 120 seconds, or every `refresh` seconds from its URL.
 
 A second control page shows a save from another page at once. A refresh that does not change the settings leaves the page as it is. If you have unsaved edits, it asks you to reload.
