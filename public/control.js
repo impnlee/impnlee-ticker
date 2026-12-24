@@ -363,7 +363,7 @@ function updatePreview() {
       const divider = image
         ? `<img class="preview-sep" style="margin:0 ${gap}px" src="${escapeHtml(image).replace(/"/g, '&quot;')}" alt="" />`
         : `<span style="margin:0 ${gap}px;color:${look.separatorColor};font-size:${separatorSize}px">${escapeHtml(separator)}</span>`;
-      return `<span style="color:${look.fontColor}">${escapeHtml(item.title)}</span>${divider}`;
+      return `${divider}<span style="color:${look.fontColor}">${escapeHtml(item.title)}</span>`;
     }).join('');
   }
   updatePresetState();

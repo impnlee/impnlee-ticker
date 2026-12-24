@@ -31,7 +31,7 @@ function buildMarkup(items, separator, separatorImage, groupSeparatorImages) {
       const divider = image
         ? `<img class="sep-img" src="${escapeAttr(image)}" alt="" />`
         : `<span class="sep">${escapeHtml(separator)}</span>`;
-      return `<span class="item"><span class="title">${escapeHtml(item.title)}</span></span>${divider}`;
+      return `${divider}<span class="item"><span class="title">${escapeHtml(item.title)}</span></span>`;
     })
     .join('');
 }
