@@ -120,10 +120,11 @@ it on the next save.
   in the zip has the release version before it copies anything. After the copy,
   `applyUpdate()` removes the old program files that the new zip does not have:
   files in the top folder and under `lib/` and `public/`, except protected paths.
-  It also removes a folder under `lib/` or `public/` that becomes empty. It never
-  removes `config.json`, `out/`, `dist/`, `node_modules/`, `public/separator/`,
-  `.git/`, `.freebuff/`, `autostart-node.txt`, other folders or files in the top
-  folder that are not in the zip. The result has `files` (copied) and `removed`.
+  A file in the top folder that is not protected goes when the new zip does not
+  have it. A folder under `lib/` or `public/` goes when it becomes empty. It
+  never removes `config.json`, `out/`, `dist/`, `node_modules/`,
+  `public/separator/`, `.git/`, `.freebuff/`, `autostart-node.txt`, or any other
+  folder and its files. The result has `files` (copied) and `removed`.
   `TICKER_RELEASES_URL` replaces the release API address, for local tests only.
 - `public/` – the ticker page and the control page. No build step.
   `public/style.css` reads the colors, sizes and separator space as CSS
