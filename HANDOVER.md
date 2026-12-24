@@ -137,6 +137,13 @@ it on the next save.
   such as `headline-*`.
 - Headline order: manual headlines first, then feeds, then stock market, then
   weather.
+- `public/control-guard.js` loads after `control.js` on the control page. It
+  checks that `/api/headlines` holds the three group image fields before an
+  upload or removal of a manual, stock market or weather image. An older server
+  process ignores `?kind=` and saves every upload as the shared
+  `separatorImage`, so the guard stops group image changes with a restart
+  message until the server runs the new code. After an update, restart the
+  ticker server before you change a group separator image.
 - All headlines use the same `separator`, `separatorGap`, `separatorColor`
   and `separatorSize` settings. Manual headlines use `manualSeparatorImage`,
   stock market items use `marketsSeparatorImage`, and weather items use
