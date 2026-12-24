@@ -1,4 +1,4 @@
-# Ticker project notes
+# impnlee Broadcast Ticker project notes
 
 Read this first when you open the project on another computer or in a new chat.
 
@@ -29,6 +29,7 @@ see the real address.
 | `/` | The ticker page. Use it in OBS and CasparCG. |
 | `/control` | Settings, feeds, manual headlines, output files. |
 | `/api/headlines` | JSON for the page and for other tools. |
+| `/api/health` | `{ ok, bootId, version }` with HTTP 200. The monitor checks it to see that the server is alive. |
 | `/api/events` | Server-sent events. The ticker page keeps this open and fetches when the server says the list changed. |
 | `/api/restart` | `POST` starts a new server process and stops the old one. |
 | `/api/update` | `GET` checks GitHub for the newest release. `?force=1` skips the 5 minute cache. |
@@ -63,10 +64,12 @@ the console alone. The lines also go to `out/server.log` under the autostart.
   the separator text on the ticker page. The control page writes the file to
   `public/separator/` and saves the path in `config.json`. An empty value
   means the text separator is used.
-- `manualSeparatorImage`, `marketsSeparatorImage`, `weatherSeparatorImage` –
-  optional separator images for manual headlines, stock market headlines and
-  weather headlines. Each uses `separatorImage` when empty. RSS feed items
-  use only `separatorImage`.
+- `breakingSeparatorImage`, `manualSeparatorImage`, `marketsSeparatorImage`,
+  `weatherSeparatorImage` – optional separator images for breaking news,
+  manual headlines, stock market headlines and weather headlines. Breaking
+  news uses the built-in `public/brand/breaking.svg` badge when its image is
+  empty. The other groups use `separatorImage` when empty. RSS feed items use
+  only `separatorImage`.
 - `fontColor`, `separatorColor` – colors on the ticker page. Only a full
   `#rrggbb` value is kept; anything else gets the default.
 - `fontSize`, `separatorSize` – text sizes in px, 10–120 and 8–120.
@@ -77,7 +80,7 @@ the console alone. The lines also go to `out/server.log` under the autostart.
 - `csvByteOrderMark` – `true` puts a byte-order mark (BOM) at the start of
   `ticker.csv`, so Excel shows letters such as `é` and `ü`. The default is
   `false`, because some tools read the mark as part of the first title.
-- `maxItems`, `refreshSeconds`, `autoUpdate`, `manualSource`, `manualHeadlines`, `feeds`. `autoUpdate` is on unless it is `false`; an older `config.json` with no field is on.
+- `maxItems`, `refreshSeconds`, `autoUpdate`, `manualSource`, `breakingEnabled`, `breakingHeadlines`, `manualHeadlines`, `feeds`. `autoUpdate` is on unless it is `false`; an older `config.json` with no field is on.
 - `markets` – stock market headlines. `enabled`, `provider` (`yahoo` or `custom`), `symbols` (`{ symbol, name }`), `apiKey`, `customUrl`, `customFormat`.
 - `weather` – weather headlines. `enabled`, `provider` (`weatherapi`, `open-meteo` or `custom`), `mode` (`realtime` or `forecast`), `forecastDays` (1–3), `units` (`metric` or `imperial`), `apiKey`, `locations` (`{ query, name }`), `customUrl`, `customFormat`.
 - `outputDir` – folder for the four output files. Default `out`.
@@ -95,6 +98,11 @@ it on the next save.
 ## Code map
 
 - `server.js` – all routes, refresh and merge logic, cache, CSV writer.
+  Started with no `TICKER_WORKER` in the environment, it is only the monitor
+  (`lib/supervisor.js`); it starts the server as a child process with
+  `TICKER_WORKER=1`. The worker reports its port with an IPC message, and the
+  monitor asks `/api/health` every 10 seconds. After 3 failed checks, or 30
+  seconds without a port, it stops the worker and starts a new one.
   `OUTPUT_FILES` is the one list of output files. The writer, the `/out` links
   and the control page all use it. To add a file, add one line there and write
   it in `writeOutputs()`.
@@ -110,6 +118,14 @@ it on the next save.
 - `lib/weather.js` – `collectWeather(weather)` for WeatherAPI.com, Open-Meteo
   and custom JSON. Open-Meteo names are turned into coordinates with its
   geocoding service. One failed location does not stop the others.
+- `lib/supervisor.js` – the monitor. It starts the worker again when it exits
+  or stops answering. A crash waits 1 second, then longer after each quick
+  crash (up to 15 seconds). A requested restart starts in 300 ms on the same
+  port. Exit code 75 means "start a new process" (`restartServer()` closes the
+  port, then exits with 75). Exit code 2 means a settings problem:
+  the monitor stops too, so a bad `config.json` does not make a loop. The
+  `TICKER_MONITOR_INTERVAL_MS`, `TICKER_MONITOR_TIMEOUT_MS` and
+  `TICKER_MONITOR_FAILS` values are for local tests only.
 - `lib/update.js` – update check and install. `checkForUpdate(version)` reads
   `https://api.github.com/repos/impnlee/impnlee-ticker/releases/latest` and the
   `ticker-v<tag>.zip` asset. `installUpdate(projectDir, release)` downloads the
@@ -132,6 +148,10 @@ it on the next save.
   files. The result has `files` (copied) and `removed`.
   `TICKER_RELEASES_URL` replaces the release API address, for local tests only.
 - `public/` – the ticker page and the control page. No build step.
+  `public/brand/mark.webp` is the impnlee logo from impnlee.com. The control
+  page shows it with the "impnlee" wordmark in the top bar and the footer.
+  The wordmark uses Space Grotesk, bundled as
+  `public/brand/space-grotesk-latin.woff2` (the font file from impnlee.com).
   `public/style.css` reads the colors, sizes and separator space as CSS
   variables (`--text`, `--sep`, `--item-size`, `--sep-size`, `--sep-gap`),
   set by `ticker.js`.
@@ -139,8 +159,19 @@ it on the next save.
 
 ## Behaviour to keep
 
-- Manual headlines come first. The ticker page shows no source labels;
-  `manualSource` only goes to the JSON and CSV files.
+- Breaking news headlines come first, then manual headlines. `breakingEnabled`
+  is on unless it is `false`; an older `config.json` with no field is on. When
+  it is `false`, `collectHeadlines()` returns no breaking items, so the ticker
+  and the output files leave them out, but `config.json` keeps
+  `breakingHeadlines`. The ticker page
+  shows no source labels; `manualSource` only goes to the JSON and CSV files.
+  Breaking items have `group: "breaking"` (`lib/headlines.js`), are kept in
+  uppercase (`normaliseConfig()` uppercases them on save, `collectHeadlines()`
+  uppercases the title), and show as bold red text (`#ff3131`, weight 700): `public/style.css` uses
+  `.item.group-breaking .title`, and `ticker.js` adds `group-<name>` to the
+  item class. They use `breakingSeparatorImage`, or the built-in
+  `/brand/breaking.svg` badge when it is empty. `?sep=` still forces the text
+  separator for every group.
 - In `config.json`, `manualHeadlines` holds `{ title }` objects. A plain
   string is still accepted. Older `image` fields are dropped on the next
   save. `lib/headlines.js` sets `group: "manual"` on each manual item, and
@@ -148,29 +179,33 @@ it on the next save.
   RSS feed items have no group. The ticker and preview use the group to pick
   the separator image.
 - Uploaded images never go into git: `public/separator/` is in `.gitignore`.
+  The built-in breaking badge `public/brand/breaking.svg` is tracked.
 - The control page uploads the shared image as `public/separator/sep.<ext>`
-  (`POST /api/separator-image`), the manual image as
+  (`POST /api/separator-image`), the breaking news image as
+  `public/separator/breaking-sep.<ext>` (`?kind=breaking`), the manual image as
   `public/separator/manual-sep.<ext>` (`?kind=manual`), the stock market image
   as `public/separator/markets-sep.<ext>` (`?kind=markets`), and the weather
   image as `public/separator/weather-sep.<ext>` (`?kind=weather`). An upload
   saves the matching config value at once.
 - Image files are removed when they are replaced or removed. `DELETE` on
-  `/api/separator-image` with no kind, or with `?kind=manual`, `markets` or
-  `weather`, clears the matching config value and deletes its `sep.*`,
-  `manual-sep.*`, `markets-sep.*` or `weather-sep.*` files. Every upload,
+  `/api/separator-image` with no kind, or with `?kind=breaking`, `manual`,
+  `markets` or `weather`, clears the matching config value and deletes its
+  `sep.*`, `breaking-sep.*`, `manual-sep.*`, `markets-sep.*` or
+  `weather-sep.*` files. Every upload,
   image removal and save runs `deleteUnusedSeparatorFiles()` to clear old files
   such as `headline-*`.
 - Headline order: manual headlines first, then feeds, then stock market, then
   weather.
 - `public/control-guard.js` loads after `control.js` on the control page. It
-  checks that `/api/headlines` holds the three group image fields before an
-  upload or removal of a manual, stock market or weather image. An older server
+  checks that `/api/headlines` holds the group image fields before an
+  upload or removal of a breaking news, manual, stock market or weather image. An older server
   process ignores `?kind=` and saves every upload as the shared
   `separatorImage`, so the guard stops group image changes with a restart
   message until the server runs the new code. After an update, restart the
   ticker server before you change a group separator image.
 - All headlines use the same `separator`, `separatorGap`, `separatorColor`
-  and `separatorSize` settings. Manual headlines use `manualSeparatorImage`,
+  and `separatorSize` settings. Breaking news uses `breakingSeparatorImage`
+  (or the built-in badge), manual headlines use `manualSeparatorImage`,
   stock market items use `marketsSeparatorImage`, and weather items use
   `weatherSeparatorImage`. Each falls back to `separatorImage` when empty.
   RSS feed items use only `separatorImage`.
@@ -182,7 +217,7 @@ it on the next save.
   market or weather source). Reports hold counts and error text only, never URLs
   with keys.
 - Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
-- `POST /api/restart` starts a new `server.js` with the same folder and environment, on the same port. It starts the new process only after the old one closes its port. If the old process does not close its port and connections within 5 seconds, no new process starts, the log says so, and the old process exits with code 1. The new process does not fall back to another port: if that port is in use, it logs `restart failed` and exits with code 1. The control page has a Restart ticker button. It waits for `/api/address` to return a new `bootId`, so an old server that still answers does not look like a restart. Under autostart, the new process keeps `TICKER_LOG`, so it still writes `out/server.log`.
+- `POST /api/restart` asks the monitor to start a new server process with the same folder and environment, on the same port. The old process closes its port and connections first, then exits with code 75. If it does not close its port and connections within 5 seconds, the log says so and it exits with code 1. Without a monitor (a worker started by hand with `TICKER_WORKER=1` and no IPC channel), the old process starts the new one itself. The new process does not fall back to another port: if that port is in use, it logs `restart failed` and exits with code 1, and the monitor tries again. The control page has a Restart ticker button. It waits for `/api/address` to return a new `bootId`, so an old server that still answers does not look like a restart. Under autostart, the new process keeps `TICKER_LOG`, so it still writes `out/server.log`.
 - Update: `VERSION` comes from `package.json` `version`. `GET /api/update` keeps its answer (good or bad) for 5 minutes; `force=1` checks again. `POST /api/update/install` returns `{ ok, version, bootId }` with `connection: close`, then calls `restartServer()`. If the install fails, it returns 400 with `{ error }` and changes nothing. The log line says how many files were copied and how many old files were removed.
 - Auto update: `scheduleAutoUpdate()` runs `autoUpdateTick()` 1 minute after start and then every 6 hours. It skips when `autoUpdate` is `false`, when an update or a restart is in progress, or when no new version with a zip is there. On a new version it runs `runUpdate()`, then `restartServer()`. Failures go to the log as `auto update failed`.
 - The release workflow `.github/workflows/release-zip.yml` fails when the pushed tag is not `v` plus `package.json` `version`. Change `package.json` first, then tag.
@@ -213,6 +248,7 @@ it on the next save.
 - An image upload or removal saves the settings at once, so
   `rememberSavedSettings()` reads them again and clears `dirty` unless other
   fields still hold unsaved edits.
+- `stop-ticker.cmd` stops the monitor of the listening server first, then the server. So the monitor does not start the server again after the stop. `SIGTERM` to the monitor stops both, the monitor and its worker.
 - On the network, anyone who opens the control page can change the settings.
 - Windows Firewall needs an inbound rule for the port. Older notes named a
   rule `Ticker server 8080`. The ticker now uses 8789, so add a rule for TCP

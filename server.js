@@ -9,6 +9,7 @@ const { collectHeadlines } = require('./lib/headlines');
 const { collectMarkets } = require('./lib/markets');
 const { collectWeather } = require('./lib/weather');
 const { checkForUpdate, installUpdate, RELEASES_PAGE } = require('./lib/update');
+const { runSupervisor, RESTART_EXIT_CODE, SETTINGS_EXIT_CODE } = require('./lib/supervisor');
 const VERSION = require('./package.json').version;
 
 const ROOT = __dirname;
@@ -49,6 +50,13 @@ if (process.env.TICKER_LOG) {
   }
 }
 
+// With no TICKER_WORKER, this process is the monitor. It starts the server as a
+// child process and starts it again if it crashes or stops answering.
+if (!process.env.TICKER_WORKER) {
+  runSupervisor(__filename);
+  return;
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -62,6 +70,7 @@ const MIME_TYPES = {
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
 };
 
 // The image types the control page can upload as a separator.
@@ -77,6 +86,7 @@ const SEPARATOR_FILE_NAME = /^[a-z0-9-]+\.(png|jpe?g|gif|webp|svg)$/i;
 // The config field and file prefix for each separator image upload.
 const SEPARATOR_IMAGE_KINDS = {
   '': { key: 'separatorImage', prefix: 'sep' },
+  breaking: { key: 'breakingSeparatorImage', prefix: 'breaking-sep' },
   manual: { key: 'manualSeparatorImage', prefix: 'manual-sep' },
   markets: { key: 'marketsSeparatorImage', prefix: 'markets-sep' },
   weather: { key: 'weatherSeparatorImage', prefix: 'weather-sep' },
@@ -353,14 +363,16 @@ function normaliseConfig(input, current) {
   });
 
   // A headline is text. Old configs can hold a plain string or an old { title, image } entry.
-  const manualHeadlines = (Array.isArray(input.manualHeadlines) ? input.manualHeadlines : [])
+  const cleanHeadlines = (entries, upper) => (Array.isArray(entries) ? entries : [])
     .map((entry) => {
       const source = typeof entry === 'string' ? { title: entry } : entry || {};
-      return {
-        title: String(source.title || '').replace(/\s+/g, ' ').trim(),
-      };
+      const title = String(source.title || '').replace(/\s+/g, ' ').trim();
+      return { title: upper ? title.toUpperCase() : title };
     })
     .filter((entry) => entry.title);
+  const manualHeadlines = cleanHeadlines(input.manualHeadlines, false);
+  // Breaking news headlines have the same shape, but are stored in uppercase.
+  const breakingHeadlines = cleanHeadlines(input.breakingHeadlines, true);
 
   const separatorImages = {};
   for (const key of SEPARATOR_IMAGE_KEYS) {
@@ -387,6 +399,9 @@ function normaliseConfig(input, current) {
     // On unless the setting is false. Older configs have no field yet.
     autoUpdate: input.autoUpdate !== false,
     manualSource: current.manualSource || 'Studio',
+    // On unless the setting is false. Older configs have no field yet.
+    breakingEnabled: input.breakingEnabled !== false,
+    breakingHeadlines,
     manualHeadlines,
     feeds: cleanFeeds,
     markets: normaliseMarkets(input.markets, current.markets),
@@ -458,7 +473,7 @@ async function refresh() {
       const cached = loadCache(config);
       const savedFeeds = (cached && cached.feeds) || [];
       const savedSources = (cached && cached.sources) || [];
-      const [{ manual, feeds }, marketResult, weatherResult] = await Promise.all([
+      const [{ breaking, manual, feeds }, marketResult, weatherResult] = await Promise.all([
         collectHeadlines(config),
         collectMarkets(config.markets),
         collectWeather(config.weather),
@@ -480,6 +495,7 @@ async function refresh() {
         }
       };
 
+      add(breaking);
       add(manual);
 
       for (const feed of feeds) {
@@ -549,7 +565,7 @@ async function refresh() {
       const sourceTotal = feeds.length + sourceReports.length;
       const savedTotal = reports.reduce((sum, report) => sum + report.savedCount, 0) +
         sourceReports.reduce((sum, report) => sum + report.savedCount, 0);
-      const offlineNote = savedTotal > 0 ? 'Showing the last good headlines.' : 'Showing the manual headlines only.';
+      const offlineNote = savedTotal > 0 ? 'Showing the last good headlines.' : 'Showing the manual and breaking headlines only.';
       const error = failedTotal === 0
         ? null
         : failedTotal === sourceTotal
@@ -786,7 +802,7 @@ function restartServer() {
   const timer = setTimeout(() => {
     if (done) return;
     done = true;
-    console.error(`[ticker] restart failed: the server did not close its port and connections in ${RESTART_CLOSE_TIMEOUT_MS / 1000} seconds. No new server was started. Start the ticker again.`);
+    console.error(`[ticker] restart failed: the server did not close its port and connections in ${RESTART_CLOSE_TIMEOUT_MS / 1000} seconds. The monitor starts a new server if it is running.`);
     process.exit(1);
   }, RESTART_CLOSE_TIMEOUT_MS);
 
@@ -794,7 +810,10 @@ function restartServer() {
     if (done) return;
     done = true;
     clearTimeout(timer);
-    console.log('[ticker] old server closed its port. Starting a new server process.');
+    console.log('[ticker] old server closed its port.');
+    // The monitor starts the new process, on the same port.
+    if (process.connected) process.exit(RESTART_EXIT_CODE);
+    console.log('[ticker] starting a new server process.');
     const child = spawn(process.execPath, [__filename], {
       cwd: ROOT,
       // Use the port the old server had, also after a fallback port.
@@ -966,6 +985,11 @@ const server = http.createServer(async (request, response) => {
       return sendJson(response, 200, networkInfo(loadConfig()));
     }
 
+    // The monitor asks this to see that the server is still alive.
+    if (url.pathname === '/api/health') {
+      return sendJson(response, 200, { ok: true, bootId: BOOT_ID, version: VERSION });
+    }
+
     if (url.pathname === '/api/config') {
       const current = loadConfig();
       if (request.method === 'GET') return sendJson(response, 200, publicConfig(current));
@@ -1024,7 +1048,7 @@ const server = http.createServer(async (request, response) => {
 
       const kind = String(url.searchParams.get('kind') || '');
       if (!Object.prototype.hasOwnProperty.call(SEPARATOR_IMAGE_KINDS, kind)) {
-        return sendJson(response, 400, { error: 'Use kind=manual, markets, weather, or no kind.' });
+        return sendJson(response, 400, { error: 'Use kind=breaking, manual, markets, weather, or no kind.' });
       }
       const { key, prefix } = SEPARATOR_IMAGE_KINDS[kind];
 
@@ -1125,7 +1149,8 @@ function schedule() {
 function stopWithSettingsError(problem, fix) {
   console.error(`[ticker] ${problem}`);
   console.error(`[ticker] ${fix}`);
-  process.exit(1);
+  // The monitor stops too: a new process would stop again on the same settings.
+  process.exit(SETTINGS_EXIT_CODE);
 }
 
 // A fresh clone has no config.json. Make one from the example, so it starts.
@@ -1189,6 +1214,14 @@ function onListening() {
   const boundPort = bound.port;
   activePort = boundPort;
   boundAddress = bound.address;
+  // Tell the monitor the address and port, so it can check that the server is alive.
+  if (typeof process.send === 'function') {
+    try {
+      process.send({ type: 'listening', port: boundPort, address: bound.address });
+    } catch {
+      // The monitor is gone. The server keeps running.
+    }
+  }
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
   console.log(`[ticker] page:  http://${shown}:${boundPort}/`);
   console.log(`[ticker] control: http://${shown}:${boundPort}/control`);

@@ -10,7 +10,8 @@
       const response = await fetch('/api/headlines', { cache: 'no-store' });
       if (!response.ok) return false;
       const data = await response.json();
-      return typeof data.manualSeparatorImage === 'string' &&
+      return typeof data.breakingSeparatorImage === 'string' &&
+        typeof data.manualSeparatorImage === 'string' &&
         typeof data.marketsSeparatorImage === 'string' &&
         typeof data.weatherSeparatorImage === 'string';
     } catch {

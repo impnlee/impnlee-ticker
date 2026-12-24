@@ -3,13 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ticker control</title>
+    <title>impnlee Broadcast Ticker</title>
     <link rel="stylesheet" href="control.css" />
   </head>
   <body>
     <header class="top">
       <div class="top-text">
-        <h1>Ticker control</h1>
+        <div class="top-brand">
+          <a class="brand" href="https://impnlee.com" target="_blank" rel="noopener noreferrer" aria-label="impnlee">
+            <img class="brand-mark" src="/brand/mark.webp" alt="" width="128" height="92" />
+            <span class="brand-word">impnlee</span>
+          </a>
+          <h1>Broadcast Ticker</h1>
+        </div>
         <p class="status" id="status">Loading…</p>
       </div>
       <div class="actions">
@@ -145,6 +151,19 @@
 
       <section class="card">
         <div class="card-head">
+          <h2>Breaking news</h2>
+          <button class="ghost" id="add-breaking" type="button">Add headline</button>
+        </div>
+        <p class="hint">These come first, in bold red, before the manual headlines. Each one has the BREAKING badge before it.</p>
+        <label class="check first-check">
+          <input id="breaking-enabled" type="checkbox" checked />
+          <span>Show breaking news headlines</span>
+        </label>
+        <div class="rows" id="breaking-headlines"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
           <h2>Manual headlines</h2>
           <button class="ghost" id="add-headline" type="button">Add headline</button>
         </div>
@@ -192,7 +211,16 @@
           <img class="sep-image-preview" id="weather-separator-image-preview" alt="Weather separator image" />
           <button class="ghost" id="remove-weather-separator-image" type="button">Remove image</button>
         </div>
-        <p class="hint small-note">Each group uses its own separator image when one is set. When it is empty, the group uses the shared separator image.</p>
+        <label class="field sep-image-field">
+          <span>Breaking news separator image (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
+          <input id="breaking-separator-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+        </label>
+        <div class="sep-image-row" id="breaking-separator-image-row" hidden>
+          <img class="sep-image-preview" id="breaking-separator-image-preview" alt="Breaking news separator image" />
+          <button class="ghost" id="remove-breaking-separator-image" type="button">Remove image</button>
+        </div>
+        <p class="hint small-note">Breaking headlines use the built-in BREAKING badge (white text on a red box) when no breaking news separator image is set.</p>
+        <p class="hint small-note">Each group uses its own separator image when one is set. When it is empty, the group uses the shared separator image. Breaking news uses the BREAKING badge instead.</p>
         <p class="preview" id="preview"></p>
       </section>
 
@@ -281,6 +309,14 @@
         </div>
       </section>
     </main>
+
+    <footer class="footer">
+      <span>Made by</span>
+      <a class="brand brand-small" href="https://impnlee.com" target="_blank" rel="noopener noreferrer" aria-label="impnlee">
+        <img class="brand-mark" src="/brand/mark.webp" alt="" width="128" height="92" />
+        <span class="brand-word">impnlee</span>
+      </a>
+    </footer>
 
     <p class="message" id="message" role="status"></p>
     <script src="control.js"></script>

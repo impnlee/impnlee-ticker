@@ -31,7 +31,8 @@ function buildMarkup(items, separator, separatorImage, groupSeparatorImages) {
       const divider = image
         ? `<img class="sep-img" src="${escapeAttr(image)}" alt="" />`
         : `<span class="sep">${escapeHtml(separator)}</span>`;
-      return `${divider}<span class="item"><span class="title">${escapeHtml(item.title)}</span></span>`;
+      const group = item.group ? ` group-${String(item.group).replace(/[^a-z0-9-]/gi, '')}` : '';
+      return `${divider}<span class="item${group}"><span class="title">${escapeHtml(item.title)}</span></span>`;
     })
     .join('');
 }
@@ -80,6 +81,8 @@ function render(data) {
   // ?sep= in the URL asks for text, so it wins over the saved image.
   const separatorImage = separatorOverride !== null ? '' : data.separatorImage || '';
   const groupSeparatorImages = separatorOverride !== null ? {} : {
+    // Breaking headlines use the built-in badge when no image is set.
+    breaking: data.breakingSeparatorImage || '/brand/breaking.svg',
     manual: data.manualSeparatorImage || '',
     markets: data.marketsSeparatorImage || '',
     weather: data.weatherSeparatorImage || '',

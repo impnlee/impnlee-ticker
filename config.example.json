@@ -4,6 +4,7 @@
   "style": "ticker",
   "separator": " \u2022 ",
   "separatorImage": "",
+  "breakingSeparatorImage": "",
   "manualSeparatorImage": "",
   "marketsSeparatorImage": "",
   "weatherSeparatorImage": "",
@@ -18,6 +19,8 @@
   "refreshSeconds": 120,
   "autoUpdate": true,
   "manualSource": "Studio",
+  "breakingEnabled": true,
+  "breakingHeadlines": [],
   "manualHeadlines": [],
   "feeds": [],
   "markets": {

@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("brand/space-grotesk-latin.woff2") format("woff2");
+}
+
 :root {
   --bg: #0b0d12;
   --panel: #141821;
@@ -38,6 +46,48 @@ body {
   backdrop-filter: blur(6px);
 }
 
+.top-brand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand-mark {
+  display: block;
+  width: 30px;
+  height: auto;
+  filter: drop-shadow(0 4px 14px rgba(61, 107, 245, 0.55));
+}
+
+.brand-word {
+  font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 1.2rem;
+  letter-spacing: -0.04em;
+  background: linear-gradient(100deg, #9fe9ff 0%, #b9b6ff 55%, #d3b0ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.brand-small .brand-mark {
+  width: 22px;
+}
+
+.brand-small .brand-word {
+  font-size: 0.95rem;
+}
+
 h1 {
   margin: 0;
   font-size: 20px;
@@ -55,7 +105,7 @@ h1::before {
 }
 
 .status {
-  margin: 4px 0 0 18px;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: 13px;
 }
@@ -419,6 +469,12 @@ button.remove:hover {
   object-fit: contain;
 }
 
+.preview .breaking-title {
+  color: #ff3131;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
 .preview img.preview-sep {
   height: 1.1em;
   width: auto;
@@ -443,6 +499,21 @@ button.remove:hover {
 
 .update-button {
   margin-top: 14px;
+}
+
+/* Breaking news headlines show in uppercase, also while they are typed. */
+#breaking-headlines .headline-text {
+  text-transform: uppercase;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 24px 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .message {

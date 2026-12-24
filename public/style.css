@@ -107,6 +107,14 @@ body.scroll .ticker {
   top: 0.02em;
 }
 
+/* Breaking news headlines: bold red text. */
+.item.group-breaking .title {
+  /* Same font as every other headline; only the color and weight change. */
+  font-family: inherit;
+  color: #ff3131;
+  font-weight: 700;
+}
+
 .sep {
   color: var(--sep);
   font-size: var(--sep-size);

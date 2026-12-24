@@ -1,4 +1,4 @@
-# Ticker
+# impnlee Broadcast Ticker
 
 News ticker for OBS, CasparCG and vMix. It shows manual headlines, RSS feeds, stock market quotes and weather. It uses only Node's built-in modules, so there is nothing to install.
 
@@ -6,7 +6,9 @@ News ticker for OBS, CasparCG and vMix. It shows manual headlines, RSS feeds, st
 
 Double-click `start-ticker.cmd`, or run `node server.js`.
 
-To stop the server, double-click `stop-ticker.cmd`. It finds the ticker server by the port it listens on (the port in `config.json`, then 8789 and 5678) and stops it. If the server uses another free port, stop it in Task Manager.
+`node server.js` starts a monitor process. The monitor starts the server as a child process. If the server crashes, exits, or stops answering the health check, the monitor starts it again. A restart from the control page or an update also goes through the monitor. If `config.json` has a problem, the server stops and the monitor stops with it, so it does not loop.
+
+To stop the server, double-click `stop-ticker.cmd`. It finds the ticker server and its monitor by the port the server listens on (the port in `config.json`, then 8789 and 5678) and stops both. If the server uses another free port, stop it in Task Manager.
 
 The server uses port 8789. If that port is busy, it uses port 5678. If both are busy, it uses any free port. The log tells you the port it used.
 
@@ -64,11 +66,14 @@ A fresh clone has no `config.json`. On the first start the server copies `config
 - `feeds` (name, URL, number of items)
 - `markets` - stock market headlines after the feeds. `enabled` turns the source on. `provider` is `yahoo` or `custom`. `symbols` is a list of `{ "symbol": "^GSPC", "name": "S&P 500" }`; the name is optional. Yahoo Finance needs no key, but its quote service is unofficial and can change. For `custom`, set `customUrl` with `{symbol}` and `{key}`, and `customFormat` with `{name}`, `{symbol}` and JSON field paths such as `{data.price}`. `apiKey` is optional.
 - `weather` - weather headlines after the stock market headlines. `enabled` turns the source on. `provider` is `weatherapi`, `open-meteo` or `custom`. `mode` is `realtime` or `forecast`. `forecastDays` is 1–3. `units` is `metric` or `imperial`. `locations` is a list of `{ "query": "London", "name": "London" }`; `query` can be a city name or latitude and longitude such as `51.51,-0.13`, and the name is optional. WeatherAPI.com needs an `apiKey`; the free plan gives 100,000 calls a month and a 3-day forecast. Open-Meteo needs no key; credit Open-Meteo.com (CC BY 4.0). For `custom`, set `customUrl` with `{location}` and `{key}`, and `customFormat` with `{name}`, `{location}` and JSON field paths.
+- `breakingEnabled` - `true` shows breaking news headlines. Set it to `false` to hide them. They stay saved in `config.json`. The default is `true`.
+- `breakingHeadlines` - breaking news headlines. They come first, in bold red uppercase text, before the manual headlines. A breaking headline is `{ "title": "Text" }`.
 - `manualHeadlines` and `manualSource`. A manual headline is `{ "title": "Text" }`. Plain text still works.
 - `style` (`ticker` or `list`)
 - `separator`
 - `separatorImage` - the shared image that replaces the separator text
-- `manualSeparatorImage`, `marketsSeparatorImage`, `weatherSeparatorImage` - optional separator images for manual headlines, stock market headlines and weather headlines. Each group uses `separatorImage` when its own image is empty. RSS feed headlines use `separatorImage`.
+- `breakingSeparatorImage` - optional separator image for breaking headlines. When empty, breaking headlines use the built-in BREAKING badge (white uppercase text on a red box).
+- `manualSeparatorImage`, `marketsSeparatorImage`, `weatherSeparatorImage` - optional separator images for manual headlines, stock market headlines and weather headlines. Each of these uses `separatorImage` when its own image is empty. RSS feed headlines use `separatorImage`.
 - `fontColor` and `separatorColor` - colors on the ticker page
 - `fontSize` and `separatorSize` - text sizes in px
 - `separatorGap` - space in px on each side of the separator, 0–200. The default is 32.

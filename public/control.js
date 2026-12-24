@@ -2,6 +2,8 @@
 
 const feedList = document.getElementById('feeds');
 const headlineList = document.getElementById('headlines');
+const breakingList = document.getElementById('breaking-headlines');
+const breakingEnabledInput = document.getElementById('breaking-enabled');
 const symbolList = document.getElementById('symbols');
 const locationList = document.getElementById('locations');
 const marketsEnabledInput = document.getElementById('markets-enabled');
@@ -90,6 +92,7 @@ function separatorField(inputId, configKey, label) {
 }
 const separatorImageFields = {
   '': separatorField('separator-image', 'separatorImage', 'Shared'),
+  breaking: separatorField('breaking-separator-image', 'breakingSeparatorImage', 'Breaking news'),
   manual: separatorField('manual-separator-image', 'manualSeparatorImage', 'Manual headline'),
   markets: separatorField('markets-separator-image', 'marketsSeparatorImage', 'Stock market'),
   weather: separatorField('weather-separator-image', 'weatherSeparatorImage', 'Weather'),
@@ -213,6 +216,13 @@ function headlineRow(entry) {
   return row;
 }
 
+// The text of each headline row in a list, in page order.
+function headlineRows(list) {
+  return [...list.querySelectorAll('.row.headline')]
+    .map((row) => row.querySelector('.headline-text').value.trim())
+    .filter(Boolean);
+}
+
 function symbolRow(entry) {
   const symbol = entry || {};
   const row = makeRow(`
@@ -305,7 +315,10 @@ function renderSeparatorImages(config) {
 
 function separatorImageFor(item) {
   const field = item.group ? separatorImageFields[item.group] : null;
-  return (field && field.value) || separatorImageFields[''].value;
+  if (field && field.value) return field.value;
+  // Breaking headlines use the built-in badge when no image is set.
+  if (item.group === 'breaking') return '/brand/breaking.svg';
+  return separatorImageFields[''].value;
 }
 
 function updateMarketFields() {
@@ -345,15 +358,13 @@ function updateWeatherFields() {
 
 function updatePreview() {
   const separator = separatorInput.value;
-  const manual = [...headlineList.querySelectorAll('.row.headline')]
-    .map((row) => ({
-      title: row.querySelector('.headline-text').value.trim(),
-      group: 'manual',
-    }))
-    .filter((entry) => entry.title);
-  const manualTitles = new Set(manual.map((entry) => entry.title.toLowerCase()));
+  const breaking = breakingEnabledInput.checked
+    ? headlineRows(breakingList).map((title) => ({ title, group: 'breaking' }))
+    : [];
+  const manual = headlineRows(headlineList).map((title) => ({ title, group: 'manual' }));
+  const manualTitles = new Set(breaking.concat(manual).map((entry) => entry.title.toLowerCase()));
   const feedItems = liveItems.filter((item) => !manualTitles.has(item.title.toLowerCase()));
-  const items = manual.concat(feedItems).slice(0, 6);
+  const items = breaking.concat(manual, feedItems).slice(0, 6);
 
   if (items.length === 0) {
     previewEl.textContent = 'No headlines yet.';
@@ -369,7 +380,10 @@ function updatePreview() {
       const divider = image
         ? `<img class="preview-sep" style="margin:0 ${gap}px" src="${escapeHtml(image).replace(/"/g, '&quot;')}" alt="" />`
         : `<span style="margin:0 ${gap}px;color:${look.separatorColor};font-size:${separatorSize}px">${escapeHtml(separator)}</span>`;
-      return `${divider}<span style="color:${look.fontColor}">${escapeHtml(item.title)}</span>`;
+      const title = item.group === 'breaking'
+        ? `<span class="breaking-title">${escapeHtml(item.title)}</span>`
+        : `<span style="color:${look.fontColor}">${escapeHtml(item.title)}</span>`;
+      return `${divider}${title}`;
     }).join('');
   }
   updatePresetState();
@@ -452,17 +466,16 @@ function collect() {
     limit: Number(row.querySelector('.feed-limit').value) || 5,
   }));
 
-  const manualHeadlines = [...headlineList.querySelectorAll('.row.headline')]
-    .map((row) => ({
-      title: row.querySelector('.headline-text').value.trim(),
-    }))
-    .filter((entry) => entry.title);
+  const breakingHeadlines = headlineRows(breakingList).map((title) => ({ title }));
+  const manualHeadlines = headlineRows(headlineList).map((title) => ({ title }));
 
   const separatorImages = {};
   for (const field of Object.values(separatorImageFields)) separatorImages[field.configKey] = field.value;
 
   return {
     feeds,
+    breakingEnabled: breakingEnabledInput.checked,
+    breakingHeadlines,
     manualHeadlines,
     style: selectedStyle,
     separator: separatorInput.value,
@@ -652,7 +665,7 @@ async function restartTicker() {
       const info = await response.json();
       if (oldBootId && info.bootId && info.bootId !== oldBootId) {
         button.disabled = false;
-        setMessage('Ticker server restarted.');
+        setMessage('Broadcast Ticker server restarted.');
         return;
       }
     } catch {
@@ -797,7 +810,10 @@ function showLookInputs() {
 function fill(config) {
   feedList.innerHTML = '';
   headlineList.innerHTML = '';
+  breakingList.innerHTML = '';
+  breakingEnabledInput.checked = config.breakingEnabled !== false;
   for (const feed of config.feeds || []) feedList.append(feedRow(feed));
+  for (const headline of config.breakingHeadlines || []) breakingList.append(headlineRow(headline));
   for (const headline of config.manualHeadlines || []) headlineList.append(headlineRow(headline));
   if (!feedList.children.length) feedList.append(feedRow({}));
 
@@ -888,16 +904,21 @@ function applySavedSettings(config) {
     setSavedValue(row.querySelector('.feed-limit'), feed.limit || 5);
   });
 
-  const headlines = Array.isArray(config.manualHeadlines) ? config.manualHeadlines : [];
-  const headlineRows = [...headlineList.querySelectorAll('.row.headline')].filter(
-    (row) => row.querySelector('.headline-text').value.trim(),
-  );
-  headlineRows.forEach((row, index) => {
-    const entry = headlines[index];
-    if (!entry) return;
-    const headline = typeof entry === 'string' ? { title: entry } : entry;
-    setSavedValue(row.querySelector('.headline-text'), headline.title || '');
-  });
+  // Put saved headline text in the rows that still have text, without a rebuild.
+  const showSavedHeadlines = (list, entries) => {
+    const rows = [...list.querySelectorAll('.row.headline')].filter(
+      (row) => row.querySelector('.headline-text').value.trim(),
+    );
+    rows.forEach((row, index) => {
+      const entry = entries[index];
+      if (!entry) return;
+      const headline = typeof entry === 'string' ? { title: entry } : entry;
+      setSavedValue(row.querySelector('.headline-text'), headline.title || '');
+    });
+  };
+  showSavedHeadlines(headlineList, Array.isArray(config.manualHeadlines) ? config.manualHeadlines : []);
+  showSavedHeadlines(breakingList, Array.isArray(config.breakingHeadlines) ? config.breakingHeadlines : []);
+  breakingEnabledInput.checked = config.breakingEnabled !== false;
 
   selectedStyle = config.style === 'list' ? 'list' : 'ticker';
   updateStyleButtons();
@@ -1007,6 +1028,8 @@ function settingsSignature(config) {
 
   return JSON.stringify([
     (config.feeds || []).map(feed).filter(([name, url]) => name || url),
+    config.breakingEnabled !== false,
+    (config.breakingHeadlines || []).map(headline).filter(([title]) => title),
     (config.manualHeadlines || []).map(headline).filter(([title]) => title),
     text(config.style),
     text(config.separator),
@@ -1171,6 +1194,10 @@ document.getElementById('add-feed').addEventListener('click', () => {
   feedList.append(feedRow({}));
   renderFeedStates(lastReports);
 });
+document.getElementById('add-breaking').addEventListener('click', () => {
+  breakingList.append(headlineRow(''));
+});
+breakingEnabledInput.addEventListener('change', updatePreview);
 document.getElementById('add-headline').addEventListener('click', () => {
   headlineList.append(headlineRow(''));
 });
