@@ -117,14 +117,19 @@ it on the next save.
   `unzip` then `tar` on other systems, and copies the files over the project.
   It never copies `config.json`, `out/`, `dist/`, `node_modules/`,
   `public/separator/`, `.git/` or `.freebuff/`. It checks that the `package.json`
-  in the zip has the release version before it copies anything. After the copy,
-  `applyUpdate()` removes the old program files that the new zip does not have:
-  files in the top folder and under `lib/` and `public/`, except protected paths.
-  A file in the top folder that is not protected goes when the new zip does not
-  have it. A folder under `lib/` or `public/` goes when it becomes empty. It
-  never removes `config.json`, `out/`, `dist/`, `node_modules/`,
-  `public/separator/`, `.git/`, `.freebuff/`, `autostart-node.txt`, or any other
-  folder and its files. The result has `files` (copied) and `removed`.
+  in the zip has the release version before it copies anything. The file
+  `installed-files.json` lists the files that the installed version shipped.
+  Each release zip holds its list, and `applyUpdate()` writes the new list
+  after each update. After the copy, `applyUpdate()` removes the old program
+  files that the new zip does not have: files in the old list, except
+  protected paths. A file that is not in the old list, for example your own
+  `.cmd` or notes file in the top folder, stays. When `installed-files.json` is
+  missing or not valid, a file in the top folder stays, and only files under
+  `lib/` and `public/` can go. A folder under `lib/` or `public/` goes when it
+  becomes empty. It never removes `config.json`, `out/`, `dist/`,
+  `node_modules/`, `public/separator/`, `.git/`, `.freebuff/`,
+  `autostart-node.txt`, `installed-files.json`, or any other folder and its
+  files. The result has `files` (copied) and `removed`.
   `TICKER_RELEASES_URL` replaces the release API address, for local tests only.
 - `public/` – the ticker page and the control page. No build step.
   `public/style.css` reads the colors, sizes and separator space as CSS
@@ -222,9 +227,10 @@ it on the next save.
 Push a tag, for example `git push origin v1.4.0`. The workflow
 `.github/workflows/release-zip.yml` runs on every tag that starts with `v`. It
 makes `ticker-<tag>.zip` from the files in the checkout. The zip leaves out
-`config.json`, `out/` and `dist/`. The workflow then attaches the zip to the
-release, and makes the release if it is missing. You do not need a temporary
-branch.
+`config.json`, `out/` and `dist/`. The workflow also writes
+`installed-files.json`, a list of the shipped files, and puts it in the zip.
+The workflow then attaches the zip to the release, and makes the release if it
+is missing. You do not need a temporary branch.
 
 ## Ideas not built
 

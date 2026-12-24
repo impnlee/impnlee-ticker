@@ -1,6 +1,6 @@
 {
   "name": "ticker-prototype",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "private": true,
   "description": "RSS feeds, manual headlines, stock quotes and weather to a scrolling ticker for OBS, CasparCG and vMix.",
   "main": "server.js",

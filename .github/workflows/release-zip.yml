@@ -29,12 +29,28 @@ jobs:
             exit 1
           fi
 
+      - name: Write installed-files.json
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
+            const files = tracked
+              .filter((file) => !file.startsWith(".github/") && !file.startsWith("out/") && !file.startsWith("dist/"))
+              .filter((file) => file !== "config.json" && file !== "installed-files.json")
+              .sort();
+            const version = require("./package.json").version;
+            fs.writeFileSync("installed-files.json", JSON.stringify({ version, files }, null, 2) + "\n");
+            console.log(files.length + " files in installed-files.json.");
+          '
+
       - name: Build the zip
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          zip -r -X "$RUNNER_TEMP/ticker-$TAG.zip" . -x '.git/*' -x '.github/*' -x 'config.json' -x 'out/*' -x 'dist/*'
+          zip -r -X "$RUNNER_TEMP/ticker-$TAG.zip" . -x '.git/*' -x '.github/*' -x 'config.json' -x 'out/*' -x 'dist/*' -x 'node_modules/*'
 
       - name: Show the zip file list
         env:

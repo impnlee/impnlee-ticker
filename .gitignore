@@ -6,6 +6,8 @@ node_modules/
 public/separator/
 .freebuff/
 autostart-node.txt
+# List of files the installed version shipped. Updates write it.
+installed-files.json
 
 # Windows and editor noise
 Thumbs.db
