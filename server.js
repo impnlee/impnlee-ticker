@@ -866,7 +866,7 @@ async function runUpdate(reason) {
     if (!info.available) throw new Error(`The ticker is already up to date (v${VERSION}).`);
     console.log(`[ticker] ${reason}: installing v${info.latestVersion}`);
     const result = await installUpdate(ROOT, info);
-    console.log(`[ticker] installed v${info.latestVersion}: ${result.files} files copied. Restarting.`);
+    console.log(`[ticker] installed v${info.latestVersion}: ${result.files} files copied, ${result.removed} old files removed. Restarting.`);
     return info;
   } finally {
     updating = false;

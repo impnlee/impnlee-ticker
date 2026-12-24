@@ -117,7 +117,13 @@ it on the next save.
   `unzip` then `tar` on other systems, and copies the files over the project.
   It never copies `config.json`, `out/`, `dist/`, `node_modules/`,
   `public/separator/`, `.git/` or `.freebuff/`. It checks that the `package.json`
-  in the zip has the release version before it copies anything.
+  in the zip has the release version before it copies anything. After the copy,
+  `applyUpdate()` removes the old program files that the new zip does not have:
+  files in the top folder and under `lib/` and `public/`, except protected paths.
+  It also removes a folder under `lib/` or `public/` that becomes empty. It never
+  removes `config.json`, `out/`, `dist/`, `node_modules/`, `public/separator/`,
+  `.git/`, `.freebuff/`, `autostart-node.txt`, other folders or files in the top
+  folder that are not in the zip. The result has `files` (copied) and `removed`.
   `TICKER_RELEASES_URL` replaces the release API address, for local tests only.
 - `public/` – the ticker page and the control page. No build step.
   `public/style.css` reads the colors, sizes and separator space as CSS
@@ -171,7 +177,7 @@ it on the next save.
   with keys.
 - Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
 - `POST /api/restart` starts a new `server.js` with the same folder and environment, on the same port. It starts the new process only after the old one closes its port. If the old process does not close its port and connections within 5 seconds, no new process starts, the log says so, and the old process exits with code 1. The new process does not fall back to another port: if that port is in use, it logs `restart failed` and exits with code 1. The control page has a Restart ticker button. It waits for `/api/address` to return a new `bootId`, so an old server that still answers does not look like a restart. Under autostart, the new process keeps `TICKER_LOG`, so it still writes `out/server.log`.
-- Update: `VERSION` comes from `package.json` `version`. `GET /api/update` keeps its answer (good or bad) for 5 minutes; `force=1` checks again. `POST /api/update/install` returns `{ ok, version, bootId }` with `connection: close`, then calls `restartServer()`. If the install fails, it returns 400 with `{ error }` and changes nothing.
+- Update: `VERSION` comes from `package.json` `version`. `GET /api/update` keeps its answer (good or bad) for 5 minutes; `force=1` checks again. `POST /api/update/install` returns `{ ok, version, bootId }` with `connection: close`, then calls `restartServer()`. If the install fails, it returns 400 with `{ error }` and changes nothing. The log line says how many files were copied and how many old files were removed.
 - Auto update: `scheduleAutoUpdate()` runs `autoUpdateTick()` 1 minute after start and then every 6 hours. It skips when `autoUpdate` is `false`, when an update or a restart is in progress, or when no new version with a zip is there. On a new version it runs `runUpdate()`, then `restartServer()`. Failures go to the log as `auto update failed`.
 - The release workflow `.github/workflows/release-zip.yml` fails when the pushed tag is not `v` plus `package.json` `version`. Change `package.json` first, then tag.
 - Update check and auto update use the public GitHub API, 60 requests an hour per address without a token. The 5 minute cache and the 6 hour timer stay well below that.
