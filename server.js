@@ -394,8 +394,8 @@ function normaliseConfig(input, current) {
     separatorGap: clampInt(input.separatorGap, 0, 200, 32),
     transparentBackground: input.transparentBackground === true,
     csvByteOrderMark: input.csvByteOrderMark === true,
-    maxItems: clampInt(input.maxItems, 1, 50, 12),
-    refreshSeconds: clampInt(input.refreshSeconds, 15, 3600, 120),
+    maxItems: clampInt(input.maxItems, 1, 100, 100),
+    refreshSeconds: clampInt(input.refreshSeconds, 15, 3600, 300),
     // On unless the setting is false. Older configs have no field yet.
     autoUpdate: input.autoUpdate !== false,
     manualSource: current.manualSource || 'Studio',
@@ -469,7 +469,7 @@ async function refresh() {
 
     try {
       const separator = typeof config.separator === 'string' ? config.separator : ' • ';
-      const limit = Number(config.maxItems) > 0 ? Number(config.maxItems) : 12;
+      const limit = Number(config.maxItems) > 0 ? Number(config.maxItems) : 100;
       const cached = loadCache(config);
       const savedFeeds = (cached && cached.feeds) || [];
       const savedSources = (cached && cached.sources) || [];
@@ -494,37 +494,6 @@ async function refresh() {
           items.push(item);
         }
       };
-
-      add(breaking);
-      add(manual);
-
-      for (const feed of feeds) {
-        // A feed that fails gives the list it gave before, if there is one.
-        const saved = savedFeeds.find((entry) => entry.url === feed.url) ||
-          (cached && savedFeeds.length === 0
-            ? { items: cached.items.filter((item) => item.source === feed.name), generatedAt: cached.generatedAt }
-            : null);
-
-        const fresh = feed.ok && feed.count > 0;
-        const fallback = !fresh && Boolean(saved && saved.items.length > 0);
-        add(fresh ? feed.items : fallback ? saved.items : []);
-
-        if (fresh) {
-          cacheFeeds.push({ url: feed.url, name: feed.name, items: feed.items, generatedAt: new Date().toISOString() });
-        } else if (fallback) {
-          cacheFeeds.push({ url: feed.url, name: feed.name, items: saved.items, generatedAt: saved.generatedAt || null });
-        }
-
-        reports.push({
-          url: feed.url,
-          name: feed.name,
-          ok: fresh,
-          count: fresh ? feed.count : 0,
-          savedCount: fallback ? saved.items.length : 0,
-          savedAt: fallback ? saved.generatedAt || null : null,
-          error: fresh ? null : feed.ok ? 'Feed returned no items.' : feed.error,
-        });
-      }
 
       // Add one market or weather source. On a failed fetch, use its saved items.
       const addSource = (result, key, name) => {
@@ -556,8 +525,40 @@ async function refresh() {
         });
       };
 
-      addSource(marketResult, 'markets', 'Stock market');
+      add(breaking);
+      add(manual);
+
+      // Weather and stock market headlines come before the RSS feed items.
       addSource(weatherResult, 'weather', 'Weather');
+      addSource(marketResult, 'markets', 'Stock market');
+
+      for (const feed of feeds) {
+        // A feed that fails gives the list it gave before, if there is one.
+        const saved = savedFeeds.find((entry) => entry.url === feed.url) ||
+          (cached && savedFeeds.length === 0
+            ? { items: cached.items.filter((item) => item.source === feed.name), generatedAt: cached.generatedAt }
+            : null);
+
+        const fresh = feed.ok && feed.count > 0;
+        const fallback = !fresh && Boolean(saved && saved.items.length > 0);
+        add(fresh ? feed.items : fallback ? saved.items : []);
+
+        if (fresh) {
+          cacheFeeds.push({ url: feed.url, name: feed.name, items: feed.items, generatedAt: new Date().toISOString() });
+        } else if (fallback) {
+          cacheFeeds.push({ url: feed.url, name: feed.name, items: saved.items, generatedAt: saved.generatedAt || null });
+        }
+
+        reports.push({
+          url: feed.url,
+          name: feed.name,
+          ok: fresh,
+          count: fresh ? feed.count : 0,
+          savedCount: fallback ? saved.items.length : 0,
+          savedAt: fallback ? saved.generatedAt || null : null,
+          error: fresh ? null : feed.ok ? 'Feed returned no items.' : feed.error,
+        });
+      }
 
       const failedFeeds = reports.filter((report) => !report.ok).length;
       const failedSources = sourceReports.filter((report) => !report.ok).length;
@@ -1137,7 +1138,7 @@ function schedule() {
     } catch {
       return;
     }
-    const interval = (Number(config.refreshSeconds) > 0 ? Number(config.refreshSeconds) : 120) * 1000;
+    const interval = (Number(config.refreshSeconds) > 0 ? Number(config.refreshSeconds) : 300) * 1000;
     if (Date.now() - lastRefresh >= interval) {
       lastRefresh = Date.now();
       refresh();

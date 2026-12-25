@@ -48,7 +48,7 @@ The control page shows the full path of each file and has an Open button.
 
 The control page has a Restart ticker button. It starts the server again with the same settings. Use it after you update the files.
 
-The ticker page updates at once when you save or press Refresh now. It also checks again every 120 seconds, or every `refresh` seconds from its URL.
+The ticker page updates at once when you save or press Refresh now. It also checks again every 300 seconds, or every `refresh` seconds from its URL.
 
 A second control page shows a save from another page at once. A refresh that does not change the settings leaves the page as it is. If you have unsaved edits, it asks you to reload.
 
@@ -63,9 +63,9 @@ Your settings live in `config.json`. Git does not track this file, so your live 
 A fresh clone has no `config.json`. On the first start the server copies `config.example.json` to `config.json`. Change that file by hand before the first start, or use the control page:
 
 - `port` and `host`
-- `feeds` (name, URL, number of items)
-- `markets` - stock market headlines after the feeds. `enabled` turns the source on. `provider` is `yahoo` or `custom`. `symbols` is a list of `{ "symbol": "^GSPC", "name": "S&P 500" }`; the name is optional. Yahoo Finance needs no key, but its quote service is unofficial and can change. For `custom`, set `customUrl` with `{symbol}` and `{key}`, and `customFormat` with `{name}`, `{symbol}` and JSON field paths such as `{data.price}`. `apiKey` is optional.
-- `weather` - weather headlines after the stock market headlines. `enabled` turns the source on. `provider` is `weatherapi`, `open-meteo` or `custom`. `mode` is `realtime` or `forecast`. `forecastDays` is 1–3. `units` is `metric` or `imperial`. `locations` is a list of `{ "query": "London", "name": "London" }`; `query` can be a city name or latitude and longitude such as `51.51,-0.13`, and the name is optional. WeatherAPI.com needs an `apiKey`; the free plan gives 100,000 calls a month and a 3-day forecast. Open-Meteo needs no key; credit Open-Meteo.com (CC BY 4.0). For `custom`, set `customUrl` with `{location}` and `{key}`, and `customFormat` with `{name}`, `{location}` and JSON field paths.
+- `feeds` (name, URL, number of items) - RSS feed headlines. They come last, after the weather and stock market headlines.
+- `markets` - stock market headlines after the weather headlines and before the RSS feed items. `enabled` turns the source on. `provider` is `yahoo` or `custom`. `symbols` is a list of `{ "symbol": "^GSPC", "name": "S&P 500" }`; the name is optional. Yahoo Finance needs no key, but its quote service is unofficial and can change. For `custom`, set `customUrl` with `{symbol}` and `{key}`, and `customFormat` with `{name}`, `{symbol}` and JSON field paths such as `{data.price}`. `apiKey` is optional.
+- `weather` - weather headlines after the manual headlines and before the stock market headlines. `enabled` turns the source on. `provider` is `weatherapi`, `open-meteo` or `custom`. `mode` is `realtime` or `forecast`. `forecastDays` is 1–3. `units` is `metric` or `imperial`. `locations` is a list of `{ "query": "London", "name": "London" }`; `query` can be a city name or latitude and longitude such as `51.51,-0.13`, and the name is optional. WeatherAPI.com needs an `apiKey`; the free plan gives 100,000 calls a month and a 3-day forecast. Open-Meteo needs no key; credit Open-Meteo.com (CC BY 4.0). For `custom`, set `customUrl` with `{location}` and `{key}`, and `customFormat` with `{name}`, `{location}` and JSON field paths.
 - `breakingEnabled` - `true` shows breaking news headlines. Set it to `false` to hide them. They stay saved in `config.json`. The default is `true`.
 - `breakingHeadlines` - breaking news headlines. They come first, in bold red uppercase text, before the manual headlines. A breaking headline is `{ "title": "Text" }`.
 - `manualHeadlines` and `manualSource`. A manual headline is `{ "title": "Text" }`. Plain text still works.
@@ -79,7 +79,7 @@ A fresh clone has no `config.json`. On the first start the server copies `config
 - `separatorGap` - space in px on each side of the separator, 0–200. The default is 32.
 - `transparentBackground` - `true` clears the bar, borders and left bar, so OBS shows the video behind
 - `csvByteOrderMark` - `true` adds a byte-order mark to `ticker.csv`, so Excel shows letters such as é and ü. The default is `false`.
-- `maxItems` and `refreshSeconds`
+- `maxItems` and `refreshSeconds` - most headlines to show (default 100, up to 100) and the refresh time in seconds (default 300).
 - `outputDir`
 
 An API key stays in `config.json`. It never goes to the ticker page, the control page data or the `out/` files. The control page shows only if a key is saved. Leave the key field empty to keep the saved key. Tick the "Remove saved key" box to delete it. When you use a custom URL, write `{key}` where the key goes. The server fills it in.

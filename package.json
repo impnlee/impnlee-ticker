@@ -1,6 +1,6 @@
 {
   "name": "impnlee-broadcast-ticker",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "description": "RSS feeds, manual headlines, stock quotes and weather to a scrolling ticker for OBS, CasparCG and vMix.",
   "main": "server.js",

@@ -487,8 +487,8 @@ function collect() {
     separatorGap: look.separatorGap,
     transparentBackground: look.transparentBackground,
     csvByteOrderMark: csvBomInput.checked,
-    maxItems: Number(maxItemsInput.value) || 12,
-    refreshSeconds: Number(refreshInput.value) || 120,
+    maxItems: Number(maxItemsInput.value) || 100,
+    refreshSeconds: Number(refreshInput.value) || 300,
     autoUpdate: autoUpdateInput.checked,
     markets: {
       enabled: marketsEnabledInput.checked,
@@ -854,8 +854,8 @@ function fill(config) {
   updateMarketFields();
   updateWeatherFields();
 
-  maxItemsInput.value = config.maxItems || 12;
-  refreshInput.value = config.refreshSeconds || 120;
+  maxItemsInput.value = config.maxItems || 100;
+  refreshInput.value = config.refreshSeconds || 300;
   autoUpdateInput.checked = config.autoUpdate !== false;
   csvBomInput.checked = config.csvByteOrderMark === true;
   updatePresetState();
@@ -971,8 +971,8 @@ function applySavedSettings(config) {
   updateMarketFields();
   updateWeatherFields();
 
-  setSavedValue(maxItemsInput, config.maxItems || 12);
-  setSavedValue(refreshInput, config.refreshSeconds || 120);
+  setSavedValue(maxItemsInput, config.maxItems || 100);
+  setSavedValue(refreshInput, config.refreshSeconds || 300);
   autoUpdateInput.checked = config.autoUpdate !== false;
   csvBomInput.checked = config.csvByteOrderMark === true;
 

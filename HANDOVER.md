@@ -80,7 +80,7 @@ the console alone. The lines also go to `out/server.log` under the autostart.
 - `csvByteOrderMark` – `true` puts a byte-order mark (BOM) at the start of
   `ticker.csv`, so Excel shows letters such as `é` and `ü`. The default is
   `false`, because some tools read the mark as part of the first title.
-- `maxItems`, `refreshSeconds`, `autoUpdate`, `manualSource`, `breakingEnabled`, `breakingHeadlines`, `manualHeadlines`, `feeds`. `autoUpdate` is on unless it is `false`; an older `config.json` with no field is on.
+- `maxItems` (1–100, default 100), `refreshSeconds` (15–3600, default 300), `autoUpdate`, `manualSource`, `breakingEnabled`, `breakingHeadlines`, `manualHeadlines`, `feeds`. `autoUpdate` is on unless it is `false`; an older `config.json` with no field is on.
 - `markets` – stock market headlines. `enabled`, `provider` (`yahoo` or `custom`), `symbols` (`{ symbol, name }`), `apiKey`, `customUrl`, `customFormat`.
 - `weather` – weather headlines. `enabled`, `provider` (`weatherapi`, `open-meteo` or `custom`), `mode` (`realtime` or `forecast`), `forecastDays` (1–3), `units` (`metric` or `imperial`), `apiKey`, `locations` (`{ query, name }`), `customUrl`, `customFormat`.
 - `outputDir` – folder for the four output files. Default `out`.
@@ -159,7 +159,7 @@ it on the next save.
 
 ## Behaviour to keep
 
-- Breaking news headlines come first, then manual headlines. `breakingEnabled`
+- Breaking news headlines come first, then manual headlines, then weather, then stock market, then RSS feeds. `breakingEnabled`
   is on unless it is `false`; an older `config.json` with no field is on. When
   it is `false`, `collectHeadlines()` returns no breaking items, so the ticker
   and the output files leave them out, but `config.json` keeps
@@ -194,8 +194,8 @@ it on the next save.
   `weather-sep.*` files. Every upload,
   image removal and save runs `deleteUnusedSeparatorFiles()` to clear old files
   such as `headline-*`.
-- Headline order: manual headlines first, then feeds, then stock market, then
-  weather.
+- Headline order: breaking news first, then manual headlines, then weather,
+  then stock market, then RSS feeds.
 - `public/control-guard.js` loads after `control.js` on the control page. It
   checks that `/api/headlines` holds the group image fields before an
   upload or removal of a breaking news, manual, stock market or weather image. An older server
@@ -216,7 +216,7 @@ it on the next save.
 - `payload()` has `feeds` (one report per feed) and `sources` (one report per
   market or weather source). Reports hold counts and error text only, never URLs
   with keys.
-- Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
+- Headlines are added in this order: breaking news, manual headlines, weather, stock market, RSS feeds. Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
 - `POST /api/restart` asks the monitor to start a new server process with the same folder and environment, on the same port. The old process closes its port and connections first, then exits with code 75. If it does not close its port and connections within 5 seconds, the log says so and it exits with code 1. Without a monitor (a worker started by hand with `TICKER_WORKER=1` and no IPC channel), the old process starts the new one itself. The new process does not fall back to another port: if that port is in use, it logs `restart failed` and exits with code 1, and the monitor tries again. The control page has a Restart ticker button. It waits for `/api/address` to return a new `bootId`, so an old server that still answers does not look like a restart. Under autostart, the new process keeps `TICKER_LOG`, so it still writes `out/server.log`.
 - Update: `VERSION` comes from `package.json` `version`. `GET /api/update` keeps its answer (good or bad) for 5 minutes; `force=1` checks again. `POST /api/update/install` returns `{ ok, version, bootId }` with `connection: close`, then calls `restartServer()`. If the install fails, it returns 400 with `{ error }` and changes nothing. The log line says how many files were copied and how many old files were removed.
 - Auto update: `scheduleAutoUpdate()` runs `autoUpdateTick()` 1 minute after start and then every 6 hours. It skips when `autoUpdate` is `false`, when an update or a restart is in progress, or when no new version with a zip is there. On a new version it runs `runUpdate()`, then `restartServer()`. Failures go to the log as `auto update failed`.

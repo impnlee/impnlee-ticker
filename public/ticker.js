@@ -2,7 +2,7 @@
 
 const params = new URLSearchParams(window.location.search);
 const speed = Number(params.get('speed')) || 120;
-const refreshSeconds = Number(params.get('refresh')) || 120;
+const refreshSeconds = Number(params.get('refresh')) || 300;
 const separatorOverride = params.has('sep') ? params.get('sep') : null;
 const requestedStyle = params.get('style');
 const styleOverride = requestedStyle === 'list' || requestedStyle === 'ticker' ? requestedStyle : null;
