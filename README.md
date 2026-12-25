@@ -1,6 +1,6 @@
 # impnlee Broadcast Ticker
 
-News ticker for OBS, CasparCG and vMix. It shows manual headlines, RSS feeds, stock market quotes and weather. It uses only Node's built-in modules, so there is nothing to install.
+News ticker for OBS, CasparCG and vMix. It shows local headlines, RSS feeds, stock market quotes and weather. It uses only Node's built-in modules, so there is nothing to install.
 
 ## Start
 
@@ -65,15 +65,17 @@ A fresh clone has no `config.json`. On the first start the server copies `config
 - `port` and `host`
 - `feeds` (name, URL, number of items) - RSS feed headlines. They come last, after the weather and stock market headlines.
 - `markets` - stock market headlines after the weather headlines and before the RSS feed items. `enabled` turns the source on. `provider` is `yahoo` or `custom`. `symbols` is a list of `{ "symbol": "^GSPC", "name": "S&P 500" }`; the name is optional. Yahoo Finance needs no key, but its quote service is unofficial and can change. For `custom`, set `customUrl` with `{symbol}` and `{key}`, and `customFormat` with `{name}`, `{symbol}` and JSON field paths such as `{data.price}`. `apiKey` is optional.
-- `weather` - weather headlines after the manual headlines and before the stock market headlines. `enabled` turns the source on. `provider` is `weatherapi`, `open-meteo` or `custom`. `mode` is `realtime` or `forecast`. `forecastDays` is 1–3. `units` is `metric` or `imperial`. `locations` is a list of `{ "query": "London", "name": "London" }`; `query` can be a city name or latitude and longitude such as `51.51,-0.13`, and the name is optional. WeatherAPI.com needs an `apiKey`; the free plan gives 100,000 calls a month and a 3-day forecast. Open-Meteo needs no key; credit Open-Meteo.com (CC BY 4.0). For `custom`, set `customUrl` with `{location}` and `{key}`, and `customFormat` with `{name}`, `{location}` and JSON field paths.
+- `weather` - weather headlines after the local headlines and before the stock market headlines. `enabled` turns the source on. `provider` is `weatherapi`, `open-meteo` or `custom`. `mode` is `realtime` or `forecast`. `forecastDays` is 1–3. `units` is `metric` or `imperial`. `locations` is a list of `{ "query": "London", "name": "London" }`; `query` can be a city name or latitude and longitude such as `51.51,-0.13`, and the name is optional. WeatherAPI.com needs an `apiKey`; the free plan gives 100,000 calls a month and a 3-day forecast. Open-Meteo needs no key; credit Open-Meteo.com (CC BY 4.0). For `custom`, set `customUrl` with `{location}` and `{key}`, and `customFormat` with `{name}`, `{location}` and JSON field paths.
 - `breakingEnabled` - `true` shows breaking news headlines. Set it to `false` to hide them. They stay saved in `config.json`. The default is `true`.
-- `breakingHeadlines` - breaking news headlines. They come first, in bold red uppercase text, before the manual headlines. A breaking headline is `{ "title": "Text" }`.
-- `manualHeadlines` and `manualSource`. A manual headline is `{ "title": "Text" }`. Plain text still works.
+- `breakingHeadlines` - breaking news headlines. They come first, in bold red text, before the local headlines. A breaking headline is `{ "title": "Text" }`.
+- All headlines are uppercase: manual, custom, breaking, weather, stock market and RSS feed titles. The server stores and writes them in uppercase, and the control page shows them in uppercase while you type.
+- `manualHeadlines` and `manualSource`. These are the LOCAL HEADLINES section. A local headline is `{ "title": "Text" }`. Plain text still works.
+- `customHeadlines` - the OTHERS section, the second local list. These come after `manualHeadlines`, before the weather headlines. An entry is `{ "id": "...", "title": "Text", "image": "/separator/custom-headline-<id>.png", "enabled": true }`. Set `enabled` to `false` to hide a headline but keep it. Each headline can have its own separator image, saved as `public/separator/custom-headline-<id>.<ext>`. When `image` is empty, the headline uses `separatorImage`.
 - `style` (`ticker` or `list`)
 - `separator`
 - `separatorImage` - the shared image that replaces the separator text
 - `breakingSeparatorImage` - optional separator image for breaking headlines. When empty, breaking headlines use the built-in BREAKING badge (white uppercase text on a red box).
-- `manualSeparatorImage`, `marketsSeparatorImage`, `weatherSeparatorImage` - optional separator images for manual headlines, stock market headlines and weather headlines. Each of these uses `separatorImage` when its own image is empty. RSS feed headlines use `separatorImage`.
+- `manualSeparatorImage`, `marketsSeparatorImage`, `weatherSeparatorImage` - optional separator images for local headlines, stock market headlines and weather headlines. Each of these uses `separatorImage` when its own image is empty. RSS feed headlines use `separatorImage`.
 - `fontColor` and `separatorColor` - colors on the ticker page
 - `fontSize` and `separatorSize` - text sizes in px
 - `separatorGap` - space in px on each side of the separator, 0–200. The default is 32.
@@ -86,7 +88,7 @@ An API key stays in `config.json`. It never goes to the ticker page, the control
 
 Stock market and weather items use the same cache fallback as feeds. If a source fails, the ticker shows its last good items. Data from Open-Meteo needs credit as stated above.
 
-All headlines use the same separator text, gap, color and size. Only the separator image can differ by group.
+All headlines use the same separator text, gap, color and size. Only the separator image can differ: by group, or for one headline in `customHeadlines`.
 
 ## Update
 

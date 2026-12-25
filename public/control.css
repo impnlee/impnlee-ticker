@@ -316,6 +316,62 @@ input[type="color"] {
   flex: 0 0 auto;
 }
 
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+}
+
+.switch-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.switch input:checked + .switch-track {
+  background: rgba(245, 196, 81, 0.25);
+  border-color: var(--accent);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(18px);
+  background: var(--accent);
+}
+
+.switch input:focus-visible + .switch-track {
+  box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.35);
+}
+
 button {
   font: inherit;
   cursor: pointer;
@@ -501,8 +557,8 @@ button.remove:hover {
   margin-top: 14px;
 }
 
-/* Breaking news headlines show in uppercase, also while they are typed. */
-#breaking-headlines .headline-text {
+/* All headlines show in uppercase, also while they are typed. */
+input.headline-text {
   text-transform: uppercase;
 }
 
@@ -549,6 +605,38 @@ button.remove:hover {
 
 .check.first-check {
   margin: 0 0 14px;
+}
+
+.switch.first-check {
+  margin: 0 0 14px;
+}
+
+.switch.small-switch {
+  margin-top: 0;
+}
+
+.custom-headline {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.row.headline.custom {
+  grid-template-columns: 42px minmax(0, 1fr) 36px;
+}
+
+.custom-headline .custom-image-field span {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.custom-headline .sep-image-row {
+  margin-top: 0;
 }
 
 .check.small-check {

@@ -2,6 +2,7 @@
 
 const feedList = document.getElementById('feeds');
 const headlineList = document.getElementById('headlines');
+const customHeadlineList = document.getElementById('custom-headlines');
 const breakingList = document.getElementById('breaking-headlines');
 const breakingEnabledInput = document.getElementById('breaking-enabled');
 const symbolList = document.getElementById('symbols');
@@ -93,7 +94,7 @@ function separatorField(inputId, configKey, label) {
 const separatorImageFields = {
   '': separatorField('separator-image', 'separatorImage', 'Shared'),
   breaking: separatorField('breaking-separator-image', 'breakingSeparatorImage', 'Breaking news'),
-  manual: separatorField('manual-separator-image', 'manualSeparatorImage', 'Manual headline'),
+  manual: separatorField('manual-separator-image', 'manualSeparatorImage', 'Local headline'),
   markets: separatorField('markets-separator-image', 'marketsSeparatorImage', 'Stock market'),
   weather: separatorField('weather-separator-image', 'weatherSeparatorImage', 'Weather'),
 };
@@ -216,11 +217,125 @@ function headlineRow(entry) {
   return row;
 }
 
-// The text of each headline row in a list, in page order.
+// The text of each headline row in a list, in page order. All headlines are uppercase.
 function headlineRows(list) {
   return [...list.querySelectorAll('.row.headline')]
-    .map((row) => row.querySelector('.headline-text').value.trim())
+    .map((row) => row.querySelector('.headline-text').value.trim().toUpperCase())
     .filter(Boolean);
+}
+
+function newHeadlineId() {
+  return `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function setCustomHeadlineImage(row, url) {
+  const image = typeof url === 'string' ? url : '';
+  row.dataset.image = image;
+  row.querySelector('.sep-image-row').hidden = !image;
+  row.querySelector('.sep-image-preview').src = image;
+}
+
+// One row in the OTHERS list: a show switch, the text and its own image.
+function customHeadlineRow(entry) {
+  const source = entry && typeof entry === 'object' ? entry : {};
+  const row = makeRow(`
+    <div class="custom-headline">
+      <div class="row headline custom">
+        <label class="switch small-switch">
+          <input class="headline-enabled" type="checkbox" aria-label="Show this headline" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+        <input class="headline-text" placeholder="Write a headline" />
+        <button class="remove" type="button" aria-label="Remove headline">×</button>
+      </div>
+      <label class="field custom-image-field">
+        <span>Separator image for this headline (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
+        <input class="headline-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
+      </label>
+      <div class="sep-image-row" hidden>
+        <img class="sep-image-preview" alt="Headline separator image" />
+        <button class="ghost remove-headline-image" type="button">Remove image</button>
+      </div>
+    </div>
+  `);
+
+  row.dataset.id = typeof source.id === 'string' && /^[a-z0-9-]{1,40}$/.test(source.id)
+    ? source.id
+    : newHeadlineId();
+  row.querySelector('.headline-text').value = source.title || '';
+  row.querySelector('.headline-enabled').checked = source.enabled !== false;
+  setCustomHeadlineImage(row, source.image || '');
+
+  row.querySelector('.remove').addEventListener('click', () => {
+    row.remove();
+    updatePreview();
+  });
+  row.querySelector('.headline-text').addEventListener('input', updatePreview);
+  row.querySelector('.headline-enabled').addEventListener('change', updatePreview);
+  row.querySelector('.headline-image').addEventListener('change', () => uploadHeadlineImage(row));
+  row.querySelector('.remove-headline-image').addEventListener('click', () => removeHeadlineImage(row));
+  return row;
+}
+
+// The rows in the OTHERS list, in page order.
+function customHeadlineEntries() {
+  return [...customHeadlineList.querySelectorAll('.custom-headline')].map((row) => ({
+    id: row.dataset.id,
+    title: row.querySelector('.headline-text').value.trim().toUpperCase(),
+    image: row.dataset.image || '',
+    enabled: row.querySelector('.headline-enabled').checked,
+  }));
+}
+
+async function uploadHeadlineImage(row) {
+  const input = row.querySelector('.headline-image');
+  const file = input.files && input.files[0];
+  if (!file) return;
+
+  if (file.size > 5 * 1024 * 1024) {
+    setMessage('The image must be under 5 MB.', true);
+    input.value = '';
+    return;
+  }
+
+  ownChangeAt = Date.now();
+  setMessage('Uploading the image…');
+  try {
+    const response = await fetch(`/api/headline-image?id=${encodeURIComponent(row.dataset.id)}`, {
+      method: 'POST',
+      headers: { 'content-type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+    const data = await response.json();
+    input.value = '';
+    if (!response.ok) {
+      setMessage(data.error || 'The upload failed.', true);
+      return;
+    }
+    setCustomHeadlineImage(row, data.image);
+    updatePreview();
+    await rememberSavedSettings();
+    setMessage('Headline separator image saved.');
+  } catch (error) {
+    input.value = '';
+    setMessage(`The upload failed: ${error.message}`, true);
+  }
+}
+
+async function removeHeadlineImage(row) {
+  ownChangeAt = Date.now();
+  setMessage('Removing the image…');
+  try {
+    const response = await fetch(`/api/headline-image?id=${encodeURIComponent(row.dataset.id)}`, { method: 'DELETE' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'The server said no.');
+    setCustomHeadlineImage(row, '');
+    updatePreview();
+    await rememberSavedSettings();
+    setMessage('Headline separator image removed.');
+  } catch (error) {
+    setMessage(`Could not remove the image: ${error.message}`, true);
+  }
 }
 
 function symbolRow(entry) {
@@ -314,6 +429,7 @@ function renderSeparatorImages(config) {
 }
 
 function separatorImageFor(item) {
+  if (item.image) return item.image;
   const field = item.group ? separatorImageFields[item.group] : null;
   if (field && field.value) return field.value;
   // Breaking headlines use the built-in badge when no image is set.
@@ -362,9 +478,12 @@ function updatePreview() {
     ? headlineRows(breakingList).map((title) => ({ title, group: 'breaking' }))
     : [];
   const manual = headlineRows(headlineList).map((title) => ({ title, group: 'manual' }));
-  const manualTitles = new Set(breaking.concat(manual).map((entry) => entry.title.toLowerCase()));
+  const custom = customHeadlineEntries()
+    .filter((entry) => entry.title && entry.enabled)
+    .map((entry) => ({ title: entry.title, group: 'custom', image: entry.image }));
+  const manualTitles = new Set(breaking.concat(manual, custom).map((entry) => entry.title.toLowerCase()));
   const feedItems = liveItems.filter((item) => !manualTitles.has(item.title.toLowerCase()));
-  const items = breaking.concat(manual, feedItems).slice(0, 6);
+  const items = breaking.concat(manual, custom, feedItems).slice(0, 6);
 
   if (items.length === 0) {
     previewEl.textContent = 'No headlines yet.';
@@ -468,6 +587,7 @@ function collect() {
 
   const breakingHeadlines = headlineRows(breakingList).map((title) => ({ title }));
   const manualHeadlines = headlineRows(headlineList).map((title) => ({ title }));
+  const customHeadlines = customHeadlineEntries().filter((entry) => entry.title);
 
   const separatorImages = {};
   for (const field of Object.values(separatorImageFields)) separatorImages[field.configKey] = field.value;
@@ -477,6 +597,7 @@ function collect() {
     breakingEnabled: breakingEnabledInput.checked,
     breakingHeadlines,
     manualHeadlines,
+    customHeadlines,
     style: selectedStyle,
     separator: separatorInput.value,
     ...separatorImages,
@@ -810,11 +931,13 @@ function showLookInputs() {
 function fill(config) {
   feedList.innerHTML = '';
   headlineList.innerHTML = '';
+  customHeadlineList.innerHTML = '';
   breakingList.innerHTML = '';
   breakingEnabledInput.checked = config.breakingEnabled !== false;
   for (const feed of config.feeds || []) feedList.append(feedRow(feed));
   for (const headline of config.breakingHeadlines || []) breakingList.append(headlineRow(headline));
   for (const headline of config.manualHeadlines || []) headlineList.append(headlineRow(headline));
+  for (const headline of config.customHeadlines || []) customHeadlineList.append(customHeadlineRow(headline));
   if (!feedList.children.length) feedList.append(feedRow({}));
 
   selectedStyle = config.style === 'list' ? 'list' : 'ticker';
@@ -918,6 +1041,17 @@ function applySavedSettings(config) {
   };
   showSavedHeadlines(headlineList, Array.isArray(config.manualHeadlines) ? config.manualHeadlines : []);
   showSavedHeadlines(breakingList, Array.isArray(config.breakingHeadlines) ? config.breakingHeadlines : []);
+  const savedCustom = Array.isArray(config.customHeadlines) ? config.customHeadlines : [];
+  [...customHeadlineList.querySelectorAll('.custom-headline')].forEach((row) => {
+    const entry = savedCustom.find((item) => item.id === row.dataset.id);
+    if (!entry) return;
+    if (row.querySelector('.headline-text').value.trim()) {
+      setSavedValue(row.querySelector('.headline-text'), entry.title || '');
+    }
+    if (typeof entry.id === 'string' && /^[a-z0-9-]{1,40}$/.test(entry.id)) row.dataset.id = entry.id;
+    row.querySelector('.headline-enabled').checked = entry.enabled !== false;
+    setCustomHeadlineImage(row, entry.image || '');
+  });
   breakingEnabledInput.checked = config.breakingEnabled !== false;
 
   selectedStyle = config.style === 'list' ? 'list' : 'ticker';
@@ -1003,6 +1137,15 @@ function settingsSignature(config) {
     const source = typeof entry === 'string' ? { title: entry } : entry || {};
     return [text(source.title).replace(/\s+/g, ' ').trim()];
   };
+  const customHeadline = (entry) => {
+    const source = entry && typeof entry === 'object' ? entry : {};
+    return [
+      text(source.id),
+      text(source.title).replace(/\s+/g, ' ').trim(),
+      text(source.image),
+      source.enabled !== false,
+    ];
+  };
   const symbol = (entry) => {
     const source = typeof entry === 'string' ? { symbol: entry } : entry || {};
     return [text(source.name).trim(), text(source.symbol).trim()];
@@ -1031,6 +1174,7 @@ function settingsSignature(config) {
     config.breakingEnabled !== false,
     (config.breakingHeadlines || []).map(headline).filter(([title]) => title),
     (config.manualHeadlines || []).map(headline).filter(([title]) => title),
+    (config.customHeadlines || []).map(customHeadline).filter(([id, title]) => title),
     text(config.style),
     text(config.separator),
     ...separatorImages,
@@ -1200,6 +1344,9 @@ document.getElementById('add-breaking').addEventListener('click', () => {
 breakingEnabledInput.addEventListener('change', updatePreview);
 document.getElementById('add-headline').addEventListener('click', () => {
   headlineList.append(headlineRow(''));
+});
+document.getElementById('add-custom-headline').addEventListener('click', () => {
+  customHeadlineList.append(customHeadlineRow({}));
 });
 document.getElementById('add-symbol').addEventListener('click', () => symbolList.append(symbolRow({})));
 document.getElementById('add-location').addEventListener('click', () => locationList.append(locationRow({})));

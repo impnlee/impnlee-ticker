@@ -92,6 +92,9 @@ const SEPARATOR_IMAGE_KINDS = {
   weather: { key: 'weatherSeparatorImage', prefix: 'weather-sep' },
 };
 const SEPARATOR_IMAGE_KEYS = Object.values(SEPARATOR_IMAGE_KINDS).map((entry) => entry.key);
+// A custom headline has its own image. The id keeps its file name apart from the others.
+const CUSTOM_HEADLINE_ID = /^[a-z0-9-]{1,40}$/;
+const CUSTOM_HEADLINE_PREFIX = 'custom-headline-';
 
 let state = { items: [], generatedAt: null, error: null, separator: ' • ', feedReports: [], sourceReports: [] };
 // The port and address the server really got. They differ from config.json after a fallback.
@@ -183,7 +186,9 @@ function loadCache(config) {
   try {
     const parsed = JSON.parse(fs.readFileSync(outputPaths(config).cache, 'utf8'));
     if (!parsed || !Array.isArray(parsed.items)) return null;
-    const items = parsed.items.filter((item) => item && typeof item.title === 'string' && item.title);
+    const items = parsed.items
+      .filter((item) => item && typeof item.title === 'string' && item.title)
+      .map((item) => ({ ...item, title: item.title.toUpperCase() }));
     const feeds = Array.isArray(parsed.feeds)
       ? parsed.feeds.filter((feed) => feed && feed.url && Array.isArray(feed.items))
       : [];
@@ -229,6 +234,11 @@ function usedSeparatorFiles(config) {
   const used = new Set();
   for (const key of SEPARATOR_IMAGE_KEYS) {
     const name = separatorFileName(config && config[key]);
+    if (name) used.add(name);
+  }
+  const custom = Array.isArray(config && config.customHeadlines) ? config.customHeadlines : [];
+  for (const entry of custom) {
+    const name = separatorFileName(entry && entry.image);
     if (name) used.add(name);
   }
   return used;
@@ -363,16 +373,33 @@ function normaliseConfig(input, current) {
   });
 
   // A headline is text. Old configs can hold a plain string or an old { title, image } entry.
-  const cleanHeadlines = (entries, upper) => (Array.isArray(entries) ? entries : [])
+  // Every headline is stored in uppercase.
+  const cleanHeadlines = (entries) => (Array.isArray(entries) ? entries : [])
     .map((entry) => {
       const source = typeof entry === 'string' ? { title: entry } : entry || {};
-      const title = String(source.title || '').replace(/\s+/g, ' ').trim();
-      return { title: upper ? title.toUpperCase() : title };
+      const title = String(source.title || '').replace(/\s+/g, ' ').trim().toUpperCase();
+      return { title };
     })
     .filter((entry) => entry.title);
-  const manualHeadlines = cleanHeadlines(input.manualHeadlines, false);
-  // Breaking news headlines have the same shape, but are stored in uppercase.
-  const breakingHeadlines = cleanHeadlines(input.breakingHeadlines, true);
+  const manualHeadlines = cleanHeadlines(input.manualHeadlines);
+  // Breaking news headlines have the same shape.
+  const breakingHeadlines = cleanHeadlines(input.breakingHeadlines);
+  // The second manual list: each headline has its own image and a show switch.
+  const customHeadlines = (Array.isArray(input.customHeadlines) ? input.customHeadlines : [])
+    .map((entry) => {
+      const source = entry && typeof entry === 'object' ? entry : {};
+      const title = String(source.title || '').replace(/\s+/g, ' ').trim().toUpperCase();
+      const id = typeof source.id === 'string' && CUSTOM_HEADLINE_ID.test(source.id)
+        ? source.id
+        : `h${Math.random().toString(36).slice(2, 10)}`;
+      return {
+        id,
+        title,
+        image: typeof source.image === 'string' ? cleanImagePath(source.image) : '',
+        enabled: source.enabled !== false,
+      };
+    })
+    .filter((entry) => entry.title);
 
   const separatorImages = {};
   for (const key of SEPARATOR_IMAGE_KEYS) {
@@ -403,6 +430,7 @@ function normaliseConfig(input, current) {
     breakingEnabled: input.breakingEnabled !== false,
     breakingHeadlines,
     manualHeadlines,
+    customHeadlines,
     feeds: cleanFeeds,
     markets: normaliseMarkets(input.markets, current.markets),
     weather: normaliseWeather(input.weather, current.weather),
@@ -473,7 +501,7 @@ async function refresh() {
       const cached = loadCache(config);
       const savedFeeds = (cached && cached.feeds) || [];
       const savedSources = (cached && cached.sources) || [];
-      const [{ breaking, manual, feeds }, marketResult, weatherResult] = await Promise.all([
+      const [{ breaking, manual, custom, feeds }, marketResult, weatherResult] = await Promise.all([
         collectHeadlines(config),
         collectMarkets(config.markets),
         collectWeather(config.weather),
@@ -486,12 +514,15 @@ async function refresh() {
       const sourceReports = [];
       const cacheSources = [];
 
+      // Every headline is shown in uppercase, from every source.
       const add = (list) => {
         for (const item of list) {
-          const key = item.title.toLowerCase();
+          const title = String(item.title || '').toUpperCase();
+          if (!title) continue;
+          const key = title.toLowerCase();
           if (seen.has(key)) continue;
           seen.add(key);
-          items.push(item);
+          items.push({ ...item, title });
         }
       };
 
@@ -527,6 +558,7 @@ async function refresh() {
 
       add(breaking);
       add(manual);
+      add(custom);
 
       // Weather and stock market headlines come before the RSS feed items.
       addSource(weatherResult, 'weather', 'Weather');
@@ -1092,6 +1124,75 @@ const server = http.createServer(async (request, response) => {
       lastRefresh = Date.now();
       notifyClients();
       return sendJson(response, 200, { [key]: image });
+    }
+
+    // The image for one custom headline, set by ?id=. It saves at once.
+    if (url.pathname === '/api/headline-image') {
+      let current;
+      try {
+        current = loadConfig();
+      } catch (error) {
+        return sendJson(response, 500, { error: `Cannot read config.json: ${error.message}` });
+      }
+
+      const id = String(url.searchParams.get('id') || '');
+      if (!CUSTOM_HEADLINE_ID.test(id)) {
+        return sendJson(response, 400, { error: 'Use an id of lowercase letters, numbers and dashes, up to 40 characters.' });
+      }
+      const prefix = `${CUSTOM_HEADLINE_PREFIX}${id}`;
+      const setImage = (saved, image) => {
+        const entries = Array.isArray(saved.customHeadlines) ? saved.customHeadlines.slice() : [];
+        const at = entries.findIndex((entry) => entry && entry.id === id);
+        if (at === -1) {
+          if (!image) return saved;
+          entries.push({ id, title: '', image, enabled: true });
+        } else {
+          entries[at] = { ...entries[at], image };
+        }
+        return { ...saved, customHeadlines: entries };
+      };
+      const removeFiles = () => {
+        if (!fs.existsSync(SEPARATOR_IMAGE_DIR)) return;
+        for (const old of fs.readdirSync(SEPARATOR_IMAGE_DIR)) {
+          if (old.startsWith(`${prefix}.`)) fs.rmSync(path.join(SEPARATOR_IMAGE_DIR, old), { force: true });
+        }
+      };
+
+      if (request.method === 'DELETE') {
+        removeFiles();
+        const saved = setImage(current, '');
+        saveConfig(saved);
+        deleteUnusedSeparatorFiles(saved);
+        lastRefresh = Date.now();
+        await refresh();
+        return sendJson(response, 200, { image: '' });
+      }
+
+      if (request.method !== 'POST') return sendText(response, 405, 'Use POST or DELETE.');
+
+      const type = String(request.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      const ext = SEPARATOR_IMAGE_TYPES[type];
+      if (!ext) return sendJson(response, 400, { error: 'Use a PNG, JPEG, GIF, WebP or SVG image.' });
+
+      let body;
+      try {
+        body = await readRawBody(request);
+      } catch (error) {
+        return sendJson(response, 400, { error: error.message });
+      }
+      if (body.length === 0) return sendJson(response, 400, { error: 'The image is empty.' });
+
+      fs.mkdirSync(SEPARATOR_IMAGE_DIR, { recursive: true });
+      removeFiles();
+      fs.writeFileSync(path.join(SEPARATOR_IMAGE_DIR, `${prefix}.${ext}`), body);
+
+      const image = `/separator/${prefix}.${ext}?v=${Date.now()}`;
+      const saved = setImage(current, image);
+      saveConfig(saved);
+      deleteUnusedSeparatorFiles(saved);
+      lastRefresh = Date.now();
+      await refresh();
+      return sendJson(response, 200, { image });
     }
 
     if (url.pathname === '/api/open-folder') {

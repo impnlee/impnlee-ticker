@@ -22,6 +22,7 @@
   "breakingEnabled": true,
   "breakingHeadlines": [],
   "manualHeadlines": [],
+  "customHeadlines": [],
   "feeds": [],
   "markets": {
     "enabled": false,

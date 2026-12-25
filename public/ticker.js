@@ -23,11 +23,11 @@ function escapeAttr(text) {
   return escapeHtml(text).replace(/"/g, '&quot;');
 }
 
-// Each group uses its own separator image when set. All groups fall back to the shared image.
+// A headline can have its own image. Then the group image, then the shared image.
 function buildMarkup(items, separator, separatorImage, groupSeparatorImages) {
   return items
     .map((item) => {
-      const image = (item.group && groupSeparatorImages[item.group]) || separatorImage;
+      const image = item.image || (item.group && groupSeparatorImages[item.group]) || separatorImage;
       const divider = image
         ? `<img class="sep-img" src="${escapeAttr(image)}" alt="" />`
         : `<span class="sep">${escapeHtml(separator)}</span>`;
@@ -84,13 +84,14 @@ function render(data) {
     // Breaking headlines use the built-in badge when no image is set.
     breaking: data.breakingSeparatorImage || '/brand/breaking.svg',
     manual: data.manualSeparatorImage || '',
+    custom: '',
     markets: data.marketsSeparatorImage || '',
     weather: data.weatherSeparatorImage || '',
   };
   const style = styleOverride || (data.style === 'list' ? 'list' : 'ticker');
   document.body.dataset.style = style;
   const nextSignature = JSON.stringify([
-    items.map((item) => [item.title, item.group || '']),
+    items.map((item) => [item.title, item.group || '', item.image || '']),
     separator,
     separatorImage,
     groupSeparatorImages,

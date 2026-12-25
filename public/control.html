@@ -38,9 +38,10 @@
           <h2>Breaking news</h2>
           <button class="ghost" id="add-breaking" type="button">Add headline</button>
         </div>
-        <p class="hint">These come first, in bold red, before the manual headlines. Each one has the BREAKING badge before it.</p>
-        <label class="check first-check">
+        <p class="hint">These come first, in bold red, before the local headlines. Each one has the BREAKING badge before it.</p>
+        <label class="switch first-check">
           <input id="breaking-enabled" type="checkbox" checked />
+          <span class="switch-track" aria-hidden="true"></span>
           <span>Show breaking news headlines</span>
         </label>
         <div class="rows" id="breaking-headlines"></div>
@@ -48,11 +49,20 @@
 
       <section class="card">
         <div class="card-head">
-          <h2>Manual headlines</h2>
+          <h2>LOCAL HEADLINES</h2>
           <button class="ghost" id="add-headline" type="button">Add headline</button>
         </div>
-        <p class="hint">These come next, before the weather, stock and feed items. They use the manual headline separator image when one is set.</p>
+        <p class="hint">These come next, before the weather, stock and feed items. They use the local headline separator image when one is set.</p>
         <div class="rows" id="headlines"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>OTHERS</h2>
+          <button class="ghost" id="add-custom-headline" type="button">Add headline</button>
+        </div>
+        <p class="hint">These come after the local headlines, before the weather, stock and feed items. Each headline can have its own separator image and its own show switch. When the image is empty, it uses the shared separator image.</p>
+        <div class="rows" id="custom-headlines"></div>
       </section>
 
       <section class="card">
@@ -60,8 +70,9 @@
           <h2>Weather</h2>
           <button class="ghost" id="add-location" type="button">Add location</button>
         </div>
-        <label class="check first-check">
+        <label class="switch first-check">
           <input id="weather-enabled" type="checkbox" />
+          <span class="switch-track" aria-hidden="true"></span>
           <span>Show weather headlines</span>
         </label>
         <div class="grid">
@@ -123,8 +134,9 @@
           <h2>Stock market</h2>
           <button class="ghost" id="add-symbol" type="button">Add symbol</button>
         </div>
-        <label class="check first-check">
+        <label class="switch first-check">
           <input id="markets-enabled" type="checkbox" />
+          <span class="switch-track" aria-hidden="true"></span>
           <span>Show stock market headlines</span>
         </label>
         <div class="grid">
@@ -230,11 +242,11 @@
           <button class="ghost" id="remove-separator-image" type="button">Remove image</button>
         </div>
         <label class="field sep-image-field">
-          <span>Manual headline separator image (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
+          <span>Local headline separator image (PNG, JPEG, GIF, WebP, SVG · up to 5 MB)</span>
           <input id="manual-separator-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" />
         </label>
         <div class="sep-image-row" id="manual-separator-image-row" hidden>
-          <img class="sep-image-preview" id="manual-separator-image-preview" alt="Manual headline separator image" />
+          <img class="sep-image-preview" id="manual-separator-image-preview" alt="Local headline separator image" />
           <button class="ghost" id="remove-manual-separator-image" type="button">Remove image</button>
         </div>
         <label class="field sep-image-field">
@@ -262,7 +274,7 @@
           <button class="ghost" id="remove-breaking-separator-image" type="button">Remove image</button>
         </div>
         <p class="hint small-note">Breaking headlines use the built-in BREAKING badge (white text on a red box) when no breaking news separator image is set.</p>
-        <p class="hint small-note">Each group uses its own separator image when one is set. When it is empty, the group uses the shared separator image. Breaking news uses the BREAKING badge instead.</p>
+        <p class="hint small-note">Each group uses its own separator image when one is set. When it is empty, the group uses the shared separator image. Breaking news uses the BREAKING badge instead. A headline in the OTHERS section uses its own image when one is set.</p>
         <p class="preview" id="preview"></p>
       </section>
 

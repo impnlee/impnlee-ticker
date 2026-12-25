@@ -4,7 +4,7 @@ Read this first when you open the project on another computer or in a new chat.
 
 ## What it is
 
-A small Node.js server that turns RSS feeds, manual headlines, stock market
+A small Node.js server that turns RSS feeds, local headlines, stock market
 quotes and weather into a text ticker for OBS, CasparCG and vMix. No
 dependencies. Node 18 or newer.
 
@@ -27,7 +27,7 @@ see the real address.
 | Link | What it does |
 | --- | --- |
 | `/` | The ticker page. Use it in OBS and CasparCG. |
-| `/control` | Settings, feeds, manual headlines, output files. |
+| `/control` | Settings, feeds, local headlines, output files. |
 | `/api/headlines` | JSON for the page and for other tools. |
 | `/api/health` | `{ ok, bootId, version }` with HTTP 200. The monitor checks it to see that the server is alive. |
 | `/api/events` | Server-sent events. The ticker page keeps this open and fetches when the server says the list changed. |
@@ -66,7 +66,7 @@ the console alone. The lines also go to `out/server.log` under the autostart.
   means the text separator is used.
 - `breakingSeparatorImage`, `manualSeparatorImage`, `marketsSeparatorImage`,
   `weatherSeparatorImage` – optional separator images for breaking news,
-  manual headlines, stock market headlines and weather headlines. Breaking
+  local headlines, stock market headlines and weather headlines. Breaking
   news uses the built-in `public/brand/breaking.svg` badge when its image is
   empty. The other groups use `separatorImage` when empty. RSS feed items use
   only `separatorImage`.
@@ -80,7 +80,7 @@ the console alone. The lines also go to `out/server.log` under the autostart.
 - `csvByteOrderMark` – `true` puts a byte-order mark (BOM) at the start of
   `ticker.csv`, so Excel shows letters such as `é` and `ü`. The default is
   `false`, because some tools read the mark as part of the first title.
-- `maxItems` (1–100, default 100), `refreshSeconds` (15–3600, default 300), `autoUpdate`, `manualSource`, `breakingEnabled`, `breakingHeadlines`, `manualHeadlines`, `feeds`. `autoUpdate` is on unless it is `false`; an older `config.json` with no field is on.
+- `maxItems` (1–100, default 100), `refreshSeconds` (15–3600, default 300), `autoUpdate`, `manualSource`, `breakingEnabled`, `breakingHeadlines`, `manualHeadlines`, `customHeadlines`, `feeds`. `autoUpdate` is on unless it is `false`; an older `config.json` with no field is on. `customHeadlines` holds `{ id, title, image, enabled }` entries: the second manual list. Each headline has its own separator image and a show switch (`enabled`, on unless `false`).
 - `markets` – stock market headlines. `enabled`, `provider` (`yahoo` or `custom`), `symbols` (`{ symbol, name }`), `apiKey`, `customUrl`, `customFormat`.
 - `weather` – weather headlines. `enabled`, `provider` (`weatherapi`, `open-meteo` or `custom`), `mode` (`realtime` or `forecast`), `forecastDays` (1–3), `units` (`metric` or `imperial`), `apiKey`, `locations` (`{ query, name }`), `customUrl`, `customFormat`.
 - `outputDir` – folder for the four output files. Default `out`.
@@ -107,8 +107,8 @@ it on the next save.
   and the control page all use it. To add a file, add one line there and write
   it in `writeOutputs()`.
 - `lib/feed.js` – fetch and parse RSS and Atom. No dependencies.
-- `lib/headlines.js` – `collectHeadlines(config)`, returns manual lines and one
-  report per feed.
+- `lib/headlines.js` – `collectHeadlines(config)`, returns breaking, manual and
+  custom lines and one report per feed.
 - `lib/http.js` – `fetchJson()` with a 15-second timeout. Error text leaves out
   the request URL, so an API key in a query string does not reach a page or a log.
 - `lib/template.js` – `fillUrl()` and `fillFormat()` for custom source URLs
@@ -159,15 +159,18 @@ it on the next save.
 
 ## Behaviour to keep
 
-- Breaking news headlines come first, then manual headlines, then weather, then stock market, then RSS feeds. `breakingEnabled`
+- Breaking news headlines come first, then local headlines (`manualHeadlines`, the LOCAL HEADLINES section), then OTHERS (`customHeadlines`), then weather, then stock market, then RSS feeds. `breakingEnabled`
   is on unless it is `false`; an older `config.json` with no field is on. When
   it is `false`, `collectHeadlines()` returns no breaking items, so the ticker
   and the output files leave them out, but `config.json` keeps
   `breakingHeadlines`. The ticker page
   shows no source labels; `manualSource` only goes to the JSON and CSV files.
-  Breaking items have `group: "breaking"` (`lib/headlines.js`), are kept in
-  uppercase (`normaliseConfig()` uppercases them on save, `collectHeadlines()`
-  uppercases the title), and show as bold red text (`#ff3131`, weight 700): `public/style.css` uses
+  Every headline is stored and shown in uppercase: `normaliseConfig()` uppercases
+  manual, custom and breaking titles on save, `refresh()` uppercases every
+  item title from every source before it goes into `state.items`, and the
+  control page uppercases titles on collect and with `input.headline-text`
+  CSS while typing.
+  Breaking items have `group: "breaking"` (`lib/headlines.js`), and show as bold red text (`#ff3131`, weight 700): `public/style.css` uses
   `.item.group-breaking .title`, and `ticker.js` adds `group-<name>` to the
   item class. They use `breakingSeparatorImage`, or the built-in
   `/brand/breaking.svg` badge when it is empty. `?sep=` still forces the text
@@ -178,6 +181,12 @@ it on the next save.
   `server.js` sets `group: "markets"` or `group: "weather"` on source items.
   RSS feed items have no group. The ticker and preview use the group to pick
   the separator image.
+- `customHeadlines` entries in `lib/headlines.js` give `group: "custom"` and
+  an `image` field on the item. `ticker.js` uses `item.image` first, then the
+  group image, then the shared image. Hidden headlines (`enabled: false`) stay
+  in `config.json` and are left out of the list. The section switches on the
+  control page (breaking news, weather, stock market, and the show switch on
+  each custom headline) are toggle switches (`label.switch`), not checkboxes.
 - Uploaded images never go into git: `public/separator/` is in `.gitignore`.
   The built-in breaking badge `public/brand/breaking.svg` is tracked.
 - The control page uploads the shared image as `public/separator/sep.<ext>`
@@ -191,10 +200,15 @@ it on the next save.
   `/api/separator-image` with no kind, or with `?kind=breaking`, `manual`,
   `markets` or `weather`, clears the matching config value and deletes its
   `sep.*`, `breaking-sep.*`, `manual-sep.*`, `markets-sep.*` or
-  `weather-sep.*` files. Every upload,
+  `weather-sep.*` files. A custom headline image goes to
+  `public/separator/custom-headline-<id>.<ext>` through
+  `POST /api/headline-image?id=<id>`; `DELETE` on the same path clears it.
+  The endpoint saves config and refreshes at once. `usedSeparatorFiles()`
+  also reads `customHeadlines`, so a headline image stays while its entry
+  points to it. Every upload,
   image removal and save runs `deleteUnusedSeparatorFiles()` to clear old files
   such as `headline-*`.
-- Headline order: breaking news first, then manual headlines, then weather,
+- Headline order: breaking news first, then local headlines, then OTHERS, then weather,
   then stock market, then RSS feeds.
 - `public/control-guard.js` loads after `control.js` on the control page. It
   checks that `/api/headlines` holds the group image fields before an
@@ -205,7 +219,7 @@ it on the next save.
   ticker server before you change a group separator image.
 - All headlines use the same `separator`, `separatorGap`, `separatorColor`
   and `separatorSize` settings. Breaking news uses `breakingSeparatorImage`
-  (or the built-in badge), manual headlines use `manualSeparatorImage`,
+  (or the built-in badge), local headlines use `manualSeparatorImage`,
   stock market items use `marketsSeparatorImage`, and weather items use
   `weatherSeparatorImage`. Each falls back to `separatorImage` when empty.
   RSS feed items use only `separatorImage`.
@@ -216,7 +230,7 @@ it on the next save.
 - `payload()` has `feeds` (one report per feed) and `sources` (one report per
   market or weather source). Reports hold counts and error text only, never URLs
   with keys.
-- Headlines are added in this order: breaking news, manual headlines, weather, stock market, RSS feeds. Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
+- Headlines are added in this order: breaking news, local headlines, OTHERS, weather, stock market, RSS feeds. Duplicate titles are removed, case-insensitive, before `maxItems` is applied.
 - `POST /api/restart` asks the monitor to start a new server process with the same folder and environment, on the same port. The old process closes its port and connections first, then exits with code 75. If it does not close its port and connections within 5 seconds, the log says so and it exits with code 1. Without a monitor (a worker started by hand with `TICKER_WORKER=1` and no IPC channel), the old process starts the new one itself. The new process does not fall back to another port: if that port is in use, it logs `restart failed` and exits with code 1, and the monitor tries again. The control page has a Restart ticker button. It waits for `/api/address` to return a new `bootId`, so an old server that still answers does not look like a restart. Under autostart, the new process keeps `TICKER_LOG`, so it still writes `out/server.log`.
 - Update: `VERSION` comes from `package.json` `version`. `GET /api/update` keeps its answer (good or bad) for 5 minutes; `force=1` checks again. `POST /api/update/install` returns `{ ok, version, bootId }` with `connection: close`, then calls `restartServer()`. If the install fails, it returns 400 with `{ error }` and changes nothing. The log line says how many files were copied and how many old files were removed.
 - Auto update: `scheduleAutoUpdate()` runs `autoUpdateTick()` 1 minute after start and then every 6 hours. It skips when `autoUpdate` is `false`, when an update or a restart is in progress, or when no new version with a zip is there. On a new version it runs `runUpdate()`, then `restartServer()`. Failures go to the log as `auto update failed`.
