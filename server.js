@@ -501,6 +501,7 @@ async function refresh() {
       const cached = loadCache(config);
       const savedFeeds = (cached && cached.feeds) || [];
       const savedSources = (cached && cached.sources) || [];
+      const breakingEnabled = config.breakingEnabled === true;
       const [{ breaking, manual, custom, feeds }, marketResult, weatherResult] = await Promise.all([
         collectHeadlines(config),
         collectMarkets(config.markets),
@@ -557,39 +558,41 @@ async function refresh() {
       };
 
       add(breaking);
-      add(manual);
-      add(custom);
 
-      // Weather and stock market headlines come before the RSS feed items.
-      addSource(weatherResult, 'weather', 'Weather');
-      addSource(marketResult, 'markets', 'Stock market');
+      if (breakingEnabled === false) {
+        add(manual);
+        add(custom);
 
-      for (const feed of feeds) {
-        // A feed that fails gives the list it gave before, if there is one.
-        const saved = savedFeeds.find((entry) => entry.url === feed.url) ||
-          (cached && savedFeeds.length === 0
-            ? { items: cached.items.filter((item) => item.source === feed.name), generatedAt: cached.generatedAt }
-            : null);
+        addSource(weatherResult, 'weather', 'Weather');
+        addSource(marketResult, 'markets', 'Stock market');
 
-        const fresh = feed.ok && feed.count > 0;
-        const fallback = !fresh && Boolean(saved && saved.items.length > 0);
-        add(fresh ? feed.items : fallback ? saved.items : []);
+        for (const feed of feeds) {
+          // A feed that fails gives the list it gave before, if there is one.
+          const saved = savedFeeds.find((entry) => entry.url === feed.url) ||
+            (cached && savedFeeds.length === 0
+              ? { items: cached.items.filter((item) => item.source === feed.name), generatedAt: cached.generatedAt }
+              : null);
 
-        if (fresh) {
-          cacheFeeds.push({ url: feed.url, name: feed.name, items: feed.items, generatedAt: new Date().toISOString() });
-        } else if (fallback) {
-          cacheFeeds.push({ url: feed.url, name: feed.name, items: saved.items, generatedAt: saved.generatedAt || null });
+          const fresh = feed.ok && feed.count > 0;
+          const fallback = !fresh && Boolean(saved && saved.items.length > 0);
+          add(fresh ? feed.items : fallback ? saved.items : []);
+
+          if (fresh) {
+            cacheFeeds.push({ url: feed.url, name: feed.name, items: feed.items, generatedAt: new Date().toISOString() });
+          } else if (fallback) {
+            cacheFeeds.push({ url: feed.url, name: feed.name, items: saved.items, generatedAt: saved.generatedAt || null });
+          }
+
+          reports.push({
+            url: feed.url,
+            name: feed.name,
+            ok: fresh,
+            count: fresh ? feed.count : 0,
+            savedCount: fallback ? saved.items.length : 0,
+            savedAt: fallback ? saved.generatedAt || null : null,
+            error: fresh ? null : feed.ok ? 'Feed returned no items.' : feed.error,
+          });
         }
-
-        reports.push({
-          url: feed.url,
-          name: feed.name,
-          ok: fresh,
-          count: fresh ? feed.count : 0,
-          savedCount: fallback ? saved.items.length : 0,
-          savedAt: fallback ? saved.generatedAt || null : null,
-          error: fresh ? null : feed.ok ? 'Feed returned no items.' : feed.error,
-        });
       }
 
       const failedFeeds = reports.filter((report) => !report.ok).length;
@@ -598,7 +601,7 @@ async function refresh() {
       const sourceTotal = feeds.length + sourceReports.length;
       const savedTotal = reports.reduce((sum, report) => sum + report.savedCount, 0) +
         sourceReports.reduce((sum, report) => sum + report.savedCount, 0);
-      const offlineNote = savedTotal > 0 ? 'Showing the last good headlines.' : 'Showing the manual and breaking headlines only.';
+      const offlineNote = savedTotal > 0 ? 'Showing the last good headlines.' : 'Showing the breaking headlines only.';
       const error = failedTotal === 0
         ? null
         : failedTotal === sourceTotal
