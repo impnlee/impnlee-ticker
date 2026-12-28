@@ -472,18 +472,25 @@ function updateWeatherFields() {
   }
 }
 
-function updatePreview() {
-  const separator = separatorInput.value;
-  const breaking = breakingEnabledInput.checked
-    ? headlineRows(breakingList).map((title) => ({ title, group: 'breaking' }))
-    : [];
-  const manual = headlineRows(headlineList).map((title) => ({ title, group: 'manual' }));
-  const custom = customHeadlineEntries()
-    .filter((entry) => entry.title && entry.enabled)
-    .map((entry) => ({ title: entry.title, group: 'custom', image: entry.image }));
-  const manualTitles = new Set(breaking.concat(manual, custom).map((entry) => entry.title.toLowerCase()));
-  const feedItems = liveItems.filter((item) => !manualTitles.has(item.title.toLowerCase()));
-  const items = breaking.concat(manual, custom, feedItems).slice(0, 6);
+  function updatePreview() {
+    const separator = separatorInput.value;
+    const breakingEnabled = breakingEnabledInput.checked;
+    const breaking = breakingEnabled
+      ? headlineRows(breakingList).map((title) => ({ title, group: 'breaking' }))
+      : [];
+    const manual = breakingEnabled
+      ? []
+      : headlineRows(headlineList).map((title) => ({ title, group: 'manual' }));
+    const custom = breakingEnabled
+      ? []
+      : customHeadlineEntries()
+        .filter((entry) => entry.title && entry.enabled)
+        .map((entry) => ({ title: entry.title, group: 'custom', image: entry.image }));
+    const manualTitles = new Set(breaking.concat(manual, custom).map((entry) => entry.title.toLowerCase()));
+    const feedItems = breakingEnabled
+      ? []
+      : liveItems.filter((item) => !manualTitles.has(item.title.toLowerCase()));
+    const items = breaking.concat(manual, custom, feedItems).slice(0, 6);
 
   if (items.length === 0) {
     previewEl.textContent = 'No headlines yet.';
@@ -1324,7 +1331,7 @@ fontSizeInput.addEventListener('input', () => {
   updatePreview();
 });
 separatorSizeInput.addEventListener('input', () => {
-  look.separatorSize = clampSize(separatorSizeInput.value, 8, 120, 26);
+  look.separatorSize = clampSize(fontSizeInput.value, 8, 120, 26);
   updatePreview();
 });
 separatorGapInput.addEventListener('input', () => {
