@@ -159,8 +159,8 @@ it on the next save.
 
 ## Behaviour to keep
 
-- Breaking news headlines come first, then local headlines (`manualHeadlines`, the LOCAL HEADLINES section), then OTHERS (`customHeadlines`), then weather, then stock market, then RSS feeds. `breakingEnabled`
-  is on unless it is `false`; an older `config.json` with no field is on. When
+- Breaking news and everything else follow one rule: when `breakingEnabled` is `true`, only breaking headlines show. `collectHeadlines()` returns an empty manual list, an empty custom list and no feeds when breaking is on, so the ticker, the output files and the cached list all show only breaking items. When `breakingEnabled` is `false`, the full order returns: breaking headlines first, then local headlines (`manualHeadlines`, the LOCAL HEADLINES section), then OTHERS (`customHeadlines`), then weather, then stock market, then RSS feeds.
+`breakingEnabled` is on unless it is `false`; an older `config.json` with no field is on. When
   it is `false`, `collectHeadlines()` returns no breaking items, so the ticker
   and the output files leave them out, but `config.json` keeps
   `breakingHeadlines`. The ticker page
